@@ -79,19 +79,6 @@
         <b id="roomCode">·····</b>
         <span class="code-copy">Copy invite</span>
       </button>
-      <div class="phase" id="phase" aria-live="polite">
-        <div class="clock" aria-hidden="true">
-          <svg viewBox="0 0 48 48">
-            <circle class="clock-track" cx="24" cy="24" r="21" />
-            <circle class="clock-fill" id="clockFill" cx="24" cy="24" r="21" pathLength="100" />
-          </svg>
-          <span id="clockNum">20</span>
-        </div>
-        <div class="phase-copy">
-          <span id="phaseText">Place your bets</span>
-          <small id="phaseSub">Round 1</small>
-        </div>
-      </div>
       <div class="top-actions">
         <button id="soundBtn" class="icon-btn" title="Sound"></button>
         <button id="rulesBtn" class="icon-btn" title="How to play">?</button>
@@ -109,46 +96,57 @@
     </header>
 
     <div class="layout">
-      <section class="table-area">
-        <div class="rail">
+      <section class="table-area" id="stage">
+        <!-- Heads-up display: stays put while the camera moves over the table -->
+        <div class="hud" id="hud">
+          <div class="hud-history">
+            <div class="mini-title">Last numbers</div>
+            <div id="history" class="history"></div>
+            <div id="stats" class="stats"></div>
+          </div>
+          <div class="hud-center" id="phase" aria-live="polite">
+            <div class="countdown">
+              <span id="phaseText" class="cd-label">Place your bets</span>
+              <b id="clockNum" class="cd-num">20</b>
+              <span class="cd-bar"><i id="clockFill"></i></span>
+              <small id="phaseSub" class="cd-sub">Round 1</small>
+            </div>
+            <div id="announce" class="announce" aria-live="assertive"></div>
+          </div>
+          <div class="hud-total">
+            <div class="tb-row"><span>Total bet</span><b id="onTable">0</b></div>
+            <div class="tb-row tb-sub"><span>Balance</span><b id="balance">0</b></div>
+          </div>
+          <div id="band" class="band" aria-hidden="true"><span>No more bets</span></div>
+        </div>
+
+        <!-- The table itself: one surface the camera pans, tilts and zooms over -->
+        <div class="rail" id="table">
           <div class="felt" id="felt">
             <div class="wheel-zone">
               <div class="wheel-wrap">
                 <canvas id="wheel" aria-label="Roulette wheel"></canvas>
               </div>
-              <div class="history-zone">
-                <div class="mini-title">Last numbers</div>
-                <div id="history" class="history"></div>
-                <div id="stats" class="stats"></div>
-              </div>
             </div>
             <div class="board-zone">
               <div id="board" class="board"></div>
-              <div id="hoverInfo" class="hover-info">Tap a spot to bet · right-click or long-press to take chips back</div>
             </div>
           </div>
         </div>
 
-        <div id="spotlight" class="spotlight" aria-hidden="true"></div>
-
         <div class="controls">
-          <div class="money">
-            <div class="money-item"><span class="money-label">Balance</span><span id="balance" class="money-value">0</span></div>
-            <div class="money-item"><span class="money-label">On table</span><span id="onTable" class="money-value dim">0</span></div>
-          </div>
-          <div id="chipTray" class="chip-tray" role="radiogroup" aria-label="Chip value" data-closed="Bets closed · chips back next round"></div>
-          <div class="actions">
-            <button id="undoBtn" class="btn btn-ghost btn-sm" title="Undo (Z)">Undo</button>
-            <button id="clearBtn" class="btn btn-ghost btn-sm">Clear</button>
-            <button id="rebetBtn" class="btn btn-ghost btn-sm" title="Repeat last round (R)">Rebet</button>
-            <button id="doubleBtn" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
+          <div class="dock">
+            <div id="hoverInfo" class="hover-info">Tap a spot to bet · right-click or long-press to take chips back</div>
+            <div id="chipTray" class="chip-tray" role="radiogroup" aria-label="Chip value"></div>
+            <div class="actions">
+              <button id="undoBtn" class="btn btn-ghost btn-sm" title="Undo (Z)">Undo</button>
+              <button id="clearBtn" class="btn btn-ghost btn-sm">Clear</button>
+              <button id="rebetBtn" class="btn btn-ghost btn-sm" title="Repeat last round (R)">Rebet</button>
+              <button id="doubleBtn" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
+            </div>
           </div>
         </div>
       </section>
-
-      <div class="announce-wrap" aria-live="assertive">
-        <div id="announce" class="announce"></div>
-      </div>
 
       <aside class="side-panel" id="sidePanel">
         <div class="tabs" role="tablist">
@@ -287,7 +285,7 @@
         <li>Pick a chip value from the tray.</li>
         <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line.</li>
         <li>Right-click (or long-press on a phone) a spot to pull your chips back. Undo removes your last chip.</li>
-        <li>The clock at the top always runs: 20 seconds to bet, then the wheel spins on its own. When the ball settles the marker goes on the winning number and losing bets come off. Winners are paid next, then a new round opens.</li>
+        <li>The countdown over the table always runs: 20 seconds to bet, then the bets close, the camera swings over to the wheel and the ball is launched. The winning number is called the moment the ball drops, then it is back to the felt: the marker goes on the number, losing bets come off and winners are paid. Then a new round opens.</li>
         <li>Out of chips? Ask the host — they run the bank.</li>
       </ol>
       <table class="payouts">

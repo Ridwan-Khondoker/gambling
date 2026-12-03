@@ -50,6 +50,7 @@ const app = {
   dialogPlayer: null,
   lastTickSecond: null,
   revealedRound: null,
+  currentSpin: null,
 };
 
 const el = {
@@ -75,6 +76,8 @@ const el = {
   chat: $('#chatList'),
   hoverInfo: $('#hoverInfo'),
   announce: $('#announce'),
+  band: $('#band'),
+  hud: $('#hud'),
   layout: $('.layout'),
   panelBadge: $('#panelBadge'),
   chatBadge: $('#chatBadge'),
@@ -85,6 +88,7 @@ const DEFAULT_HINT = 'Tap a spot to bet · right-click or long-press to take chi
 // ------------------------------------------------------------------ wheel & board
 const wheel = new Wheel($('#wheel'), {
   onTick: (intensity) => sound.tick(intensity),
+  onLand: (n) => ballLanded(n),
 });
 document.fonts?.ready.then(() => wheel.buildLayers());
 
@@ -260,7 +264,7 @@ function enterRoom(res) {
 }
 
 function backToLanding(message) {
-  zoomOut(true);
+  resetCamera();
   if (app.code) tokens.drop(app.code);
   app.code = null;
   app.me = null;
@@ -304,8 +308,7 @@ function applyState(state) {
   }
   if (state.phase === 'betting') {
     // New round: clear the announcement and marker, and bring the chips back up.
-    zoom.after = null;
-    if (zoom.active) zoomOut();
+    if (cam.shot !== 'board' || cam.busy) go('board');
     if (prev && prev.phase !== 'betting') {
       hideAnnouncement();
       board.setWinner(null);
@@ -351,7 +354,11 @@ function renderMoney(prev) {
   const me = meP();
   const before = prev?.players.find((p) => p.id === app.me);
   setMoney(el.balance, me.chips, before?.chips);
-  setMoney(el.onTable, me.onTable, before?.onTable, false);
+  // Once the bets are settled, keep showing what this round was played for until the next one opens.
+  const lr = app.state.lastRound;
+  const settled = (app.state.phase === 'results' || app.state.phase === 'payout') && lr?.round === app.state.round;
+  const wagered = settled ? (lr.payouts.find((p) => p.playerId === app.me)?.wagered ?? 0) : me.onTable;
+  setMoney(el.onTable, wagered, undefined, false);
   $('.panel-foot').classList.toggle('hidden', isHost());
 }
 
@@ -506,71 +513,199 @@ function updatePhase() {
   const total = s.phaseEndsAt && s.phaseStartedAt ? s.phaseEndsAt - s.phaseStartedAt : 0;
   const remaining = s.phaseEndsAt ? Math.max(0, s.phaseEndsAt - now) : null;
   const secs = remaining === null ? null : Math.ceil(remaining / 1000);
-  const pct = remaining === null || !total ? 100 : (remaining / total) * 100;
+  const pct = remaining === null || !total ? 1 : remaining / total;
   const me = meP();
+  const betting = s.phase === 'betting';
+  const closed = !betting || secs === 0;
+  const revealed = !betting && app.revealedRound === s.round;
   let text;
   let sub;
-  if (s.phase === 'betting') {
-    text = secs === 0 ? 'No more bets' : 'Place your bets';
-    sub = me?.onTable ? `Round ${s.round} · you're in for ${formatChips(me.onTable)}` : `Round ${s.round} · bet before the clock runs out`;
-  } else if (s.phase === 'spinning') {
-    text = 'No more bets';
-    sub = `Round ${s.round} · the ball is rolling`;
+  if (!closed) {
+    text = 'Place your bets';
+    sub = me?.onTable ? `Round ${s.round} · you're in for ${formatChips(me.onTable)}` : `Round ${s.round}`;
   } else {
-    const lr = s.lastRound;
-    const shown = lr && app.revealedRound === lr.round;
-    if (!shown) {
-      text = 'No more bets';
-      sub = `Round ${s.round} · the ball is rolling`;
-    } else if (s.phase === 'results') {
-      text = `${lr.number} ${cap(lr.color)}`;
-      sub = 'Marker is down · losing bets come off';
-    } else {
-      text = 'Paying winners';
-      sub = `${lr.number} ${cap(lr.color)} · next round in a moment`;
-    }
+    text = 'No more bets';
+    sub = `Round ${s.round} · ball in play`;
   }
-  const urgent = s.phase === 'betting' && secs !== null && secs <= 5;
-  if (urgent && secs > 0 && secs !== app.lastTickSecond) sound.tick(0.6);
+  const urgent = betting && secs !== null && secs > 0 && secs <= 5;
+  if (urgent && secs !== app.lastTickSecond) {
+    sound.tick(0.6);
+    el.clockNum.classList.remove('tick');
+    void el.clockNum.offsetWidth;
+    el.clockNum.classList.add('tick');
+  }
   app.lastTickSecond = secs;
 
-  el.phase.classList.toggle('spinning', s.phase === 'spinning');
-  el.phase.classList.toggle('results', s.phase === 'results' || s.phase === 'payout');
   el.phase.classList.toggle('urgent', urgent);
+  el.phase.classList.toggle('closed', closed);
+  el.phase.classList.toggle('revealed', revealed);
+  el.hud.classList.toggle('revealed', revealed);
   if (el.phaseText.textContent !== text) el.phaseText.textContent = text;
   if (el.phaseSub.textContent !== sub) el.phaseSub.textContent = sub;
-  el.clockNum.textContent = secs === null ? '–' : String(secs);
-  el.clockFill.style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, pct)));
+  const num = secs === null ? '–' : String(secs);
+  if (el.clockNum.textContent !== num) el.clockNum.textContent = num;
+  el.clockFill.style.transform = `scaleX(${Math.max(0, Math.min(1, pct)).toFixed(4)})`;
+
+  // While winners are paid, the call counts down to the next round.
+  const kicker = revealed && $('.ann-kicker', el.announce);
+  if (kicker) {
+    const k = s.phase === 'payout' ? `Paying winners · next round in ${secs ?? 0}` : `Round ${s.round} · winning number`;
+    if (kicker.textContent !== k) kicker.textContent = k;
+  }
 }
 setInterval(updatePhase, 200);
 
-// ------------------------------------------------------------------ spin camera
-// While the ball is rolling the whole table zooms in on the wheel; the board
-// stays faintly visible around it. The camera pulls back a moment after the
-// result so everyone sees which chips won.
-const ZOOM_MS = 1100;
-const ZOOM_EASE = 'cubic-bezier(.65,0,.35,1)';
-const LAND_BEAT_MS = 600; // a beat on the ball sitting in its pocket before pulling back
-const zoom = {
-  active: false, // zoomed in, or on the way in
-  busy: false, // anywhere between starting to zoom in and finishing the zoom out
-  after: null, // runs once the camera is back on the felt
-  timers: [],
-  reduced: matchMedia('(prefers-reduced-motion: reduce)'),
-  area: $('.table-area'),
-  rail: $('.rail'),
-  wrap: $('.wheel-wrap'),
+// ------------------------------------------------------------------ camera
+// The table is a single surface; the camera is a 3D transform on it. On
+// larger screens the betting shot frames the layout at a tilt, like standing
+// at the rail. When betting closes the camera swings round to the wheel end of
+// the table and drops in close; once the result is in, it pulls back to the felt.
+// On phones the betting view stays a flat, scrollable table and only the
+// wheel shot is staged.
+const PERSPECTIVE = 1500; // px
+const BOARD_TILT = 20; // deg
+const WHEEL_TILT = 44;
+const CAM_IN_MS = 1500;
+const CAM_OUT_MS = 1300;
+const CAM_EASE = 'cubic-bezier(.65,0,.35,1)';
+const CAM_DELAY_MS = 650; // "no more bets" lands before the camera moves
+const IDENTITY = `translate(0px, 0px) perspective(${PERSPECTIVE}px) rotateX(0deg) rotateZ(0deg) scale(1) translate(0px, 0px)`;
+
+const cam = {
+  stage: $('#stage'),
+  rail: $('#table'),
+  hud: $('#hud'),
   controls: $('.controls'),
-  spot: $('#spotlight'),
+  wrap: $('.wheel-wrap'),
+  boardZone: $('.board-zone'),
+  fit: null, // true: framed table (no scrolling); false: scrolling table
+  shot: 'board',
+  busy: false, // anywhere from leaving the board until the camera is settled back on it
+  after: null, // runs once the camera is back on the felt
+  timer: null,
+  reduced: matchMedia('(prefers-reduced-motion: reduce)'),
 };
 
-function clearZoomTimers() {
-  zoom.timers.forEach(clearTimeout);
-  zoom.timers = [];
+/** Layout box of `node` relative to `ancestor` (ignores CSS transforms). */
+function boxIn(node, ancestor) {
+  let x = 0;
+  let y = 0;
+  for (let n = node; n && n !== ancestor; n = n.offsetParent) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+  }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+}
+
+/** Where a point on the table ends up on screen for camera `c` (same maths as the CSS transform). */
+function project(c, x, y) {
+  const vx = c.s * (x - c.px);
+  const vy = c.s * (y - c.py);
+  const rz = (c.r * Math.PI) / 180;
+  const ax = (c.a * Math.PI) / 180;
+  const rx = vx * Math.cos(rz) - vy * Math.sin(rz);
+  const ry = vx * Math.sin(rz) + vy * Math.cos(rz);
+  const w = 1 - (ry * Math.sin(ax)) / PERSPECTIVE;
+  return w > 0.05 ? { x: c.x + rx / w, y: c.y + (ry * Math.cos(ax)) / w } : null;
+}
+
+/** Camera that fits `rect` (table coords) inside `region` (stage coords) at tilt `a` and turn `r`. */
+function frameShot(rect, region, a, r, round, alignBottom = false) {
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const pts = round
+    ? Array.from({ length: 48 }, (_, i) => {
+        const t = (i / 48) * Math.PI * 2;
+        return [cx + (Math.cos(t) * rect.w) / 2, cy + (Math.sin(t) * rect.h) / 2];
+      })
+    : [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]];
+  const c = { px: cx, py: cy, a, r, s: 1, x: 0, y: 0 };
+  const bounds = () => {
+    const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const [x, y] of pts) {
+      const p = project(c, x, y);
+      if (!p) return null;
+      b.x0 = Math.min(b.x0, p.x);
+      b.x1 = Math.max(b.x1, p.x);
+      b.y0 = Math.min(b.y0, p.y);
+      b.y1 = Math.max(b.y1, p.y);
+    }
+    return b;
+  };
+  let lo = 0.05;
+  let hi = 8;
+  for (let i = 0; i < 30; i++) {
+    c.s = (lo + hi) / 2;
+    const b = bounds();
+    if (b && b.x1 - b.x0 <= region.w && b.y1 - b.y0 <= region.h) lo = c.s;
+    else hi = c.s;
+  }
+  c.s = lo;
+  const b = bounds();
+  c.x = region.x + region.w / 2 - (b.x0 + b.x1) / 2;
+  c.y = alignBottom ? region.y + region.h - b.y1 : region.y + region.h / 2 - (b.y0 + b.y1) / 2;
+  return c;
+}
+
+/** The part of the stage a shot may fill: below the HUD, above the chip dock. */
+function shotRegion(shot) {
+  const st = cam.stage;
+  const top0 = st.getBoundingClientRect().top + st.clientTop;
+  const W = st.clientWidth;
+  const H = st.clientHeight;
+  const hudBottom = cam.hud.getBoundingClientRect().bottom - top0;
+  if (shot === 'wheel') {
+    // The dock is away during the spin, so the wheel gets the full height; the call sits over its far rim.
+    const y = Math.max(8, hudBottom - (cam.fit ? 30 : 4));
+    return { x: 14, y, w: W - 28, h: Math.max(80, H - (cam.fit ? 26 : 14) - y) };
+  }
+  const dockTop = Math.min(H, cam.controls.getBoundingClientRect().top - top0);
+  const y = hudBottom + 2;
+  return { x: 24, y, w: W - 48, h: Math.max(80, dockTop - 12 - y) };
+}
+
+/** Point the camera at `shot`, optionally moving there over `ms`. Returns the zoom factor. */
+function aim(shot, ms = 0) {
+  const { rail, stage } = cam;
+  let transform = IDENTITY;
+  let scale = 1;
+  if (shot === 'wheel' || cam.fit) {
+    const onWheel = shot === 'wheel';
+    const box = boxIn(onWheel ? cam.wrap : cam.boardZone, rail);
+    if (onWheel) {
+      // leave room for the bowl's wooden side
+      const pad = box.w * 0.04;
+      Object.assign(box, { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 });
+    }
+    const c = frameShot(
+      box,
+      shotRegion(shot),
+      onWheel ? WHEEL_TILT : BOARD_TILT,
+      // On the framed table the wheel sits at the left end: swing round so the layout is behind it.
+      onWheel && cam.fit ? -90 : 0,
+      onWheel,
+      // Phones: the layout runs on behind the wheel, so sit the wheel low and show the felt above it.
+      onWheel && !cam.fit,
+    );
+    const ox = rail.offsetLeft - stage.scrollLeft;
+    const oy = rail.offsetTop - stage.scrollTop;
+    transform =
+      `translate(${(c.x - ox).toFixed(1)}px, ${(c.y - oy).toFixed(1)}px) perspective(${PERSPECTIVE}px) ` +
+      `rotateX(${c.a}deg) rotateZ(${c.r}deg) scale(${c.s.toFixed(4)}) translate(${(-c.px).toFixed(1)}px, ${(-c.py).toFixed(1)}px)`;
+    scale = c.s;
+  }
+  if (ms) {
+    void rail.offsetWidth; // commit the starting transform before transitioning
+    rail.style.transition = `transform ${ms}ms ${CAM_EASE}`;
+  } else {
+    rail.style.transition = 'none';
+  }
+  rail.style.transform = transform;
+  return scale;
 }
 
 function lockTableScroll(on) {
-  const a = zoom.area;
+  const a = cam.stage;
   if (on === a.classList.contains('zoom-lock')) return;
   if (on) {
     // Keep the width identical when the scrollbar disappears.
@@ -584,83 +719,75 @@ function lockTableScroll(on) {
   }
 }
 
-/** Point the camera at the wheel. Measures the untransformed layout first. */
-function aimCamera(animate) {
-  const { rail, wrap, spot } = zoom;
-  rail.style.transition = 'none';
-  rail.style.transform = '';
-  const area = zoom.area.getBoundingClientRect();
-  const ctrl = zoom.controls.getBoundingClientRect();
-  const bottom = ctrl.top > area.top + 160 ? Math.min(area.bottom, ctrl.top) : area.bottom;
-  const region = { x: area.left, y: area.top, w: area.width, h: bottom - area.top };
-  const o = rail.getBoundingClientRect();
-  const w = wrap.getBoundingClientRect();
-  if (!w.width || region.h <= 0) return false;
-  const size = Math.min(region.w * 0.92, region.h * 0.9);
-  const scale = Math.min(3.5, Math.max(1, size / w.width));
-  const cx = w.left + w.width / 2;
-  const cy = w.top + w.height / 2;
-  const tx = region.x + region.w / 2 - o.left - scale * (cx - o.left);
-  const ty = region.y + region.h / 2 - o.top - scale * (cy - o.top);
-
-  wheel.setRenderScale(scale);
-  Object.assign(spot.style, {
-    left: `${region.x}px`,
-    top: `${region.y}px`,
-    width: `${region.w}px`,
-    height: `${region.h}px`,
-  });
-  spot.style.setProperty('--r', `${(w.width * scale) / 2}px`);
-  if (animate) {
-    void rail.offsetWidth; // commit the starting transform before transitioning
-    rail.style.transition = `transform ${ZOOM_MS}ms ${ZOOM_EASE}`;
+/** Move the camera to 'board' or 'wheel'. `after` runs once it arrives. */
+function go(shot, { after = null, delay = 0 } = {}) {
+  clearTimeout(cam.timer);
+  cam.after = after;
+  if (delay > 0) {
+    cam.busy = true;
+    cam.timer = setTimeout(() => go(shot, { after }), delay);
+    return;
   }
-  rail.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${scale.toFixed(4)})`;
-  return true;
-}
-
-function zoomIn(spin) {
-  if (zoom.reduced.matches) return;
-  clearZoomTimers();
-  if (!zoom.active) {
-    lockTableScroll(true);
-    if (!aimCamera(true)) {
-      lockTableScroll(false);
-      return;
-    }
-    zoom.active = true;
-    zoom.busy = true;
-    document.body.classList.add('zoomed');
-  }
-  // Pull back as soon as the ball has settled.
-  const outAt = spin.startedAt + spin.duration * LAND_FRAC + LAND_BEAT_MS - (Date.now() + app.clockOffset);
-  zoom.timers.push(setTimeout(zoomOut, Math.max(0, outAt)));
-}
-
-function zoomOut(immediate = false) {
-  clearZoomTimers();
-  if (!zoom.active) return;
-  zoom.active = false;
-  document.body.classList.remove('zoomed');
-  const { rail } = zoom;
-  rail.style.transition = immediate === true ? 'none' : `transform ${ZOOM_MS}ms ${ZOOM_EASE}`;
-  rail.style.transform = '';
+  const from = cam.shot;
+  cam.shot = shot;
+  document.body.classList.toggle('on-wheel', shot === 'wheel');
+  const visible = cam.stage.offsetParent !== null;
+  const ms = visible && !cam.reduced.matches && from !== shot ? (shot === 'wheel' ? CAM_IN_MS : CAM_OUT_MS) : 0;
+  if (shot === 'wheel' && !cam.fit) lockTableScroll(true);
+  const scale = aim(shot, ms);
+  // Keep the wheel crisp at whatever size it is about to be drawn.
+  if (shot === 'wheel') wheel.setRenderScale(scale * 1.3);
+  cam.busy = true;
   const done = () => {
-    rail.style.transition = '';
-    lockTableScroll(false);
-    wheel.setRenderScale(1);
-    zoom.busy = false;
-    const next = zoom.after;
-    zoom.after = null;
-    if (next && immediate !== true) next();
+    if (cam.shot !== shot) return;
+    if (shot === 'board') {
+      lockTableScroll(false);
+      wheel.setRenderScale(cam.fit ? scale : 1);
+      cam.busy = false;
+    }
+    const next = cam.after;
+    cam.after = null;
+    next?.();
   };
-  if (immediate === true) done();
-  else zoom.timers.push(setTimeout(done, ZOOM_MS + 60));
+  if (ms) cam.timer = setTimeout(done, ms + 60);
+  else done();
 }
 
-window.addEventListener('resize', () => {
-  if (zoom.active) aimCamera(false);
-});
+function resetCamera() {
+  clearTimeout(cam.timer);
+  cam.after = null;
+  cam.shot = 'board';
+  cam.busy = false;
+  document.body.classList.remove('on-wheel');
+  lockTableScroll(false);
+  aim('board');
+  wheel.setRenderScale(1);
+}
+
+/** Pick framed vs scrolling table for the space available, and re-aim. */
+function fitStage() {
+  const st = cam.stage;
+  const W = st.clientWidth;
+  const H = st.clientHeight;
+  if (!W || !H) return;
+  const fit = W >= 700 && H >= 440;
+  st.classList.toggle('narrow', W < 1040); // not enough width to centre the result call between the side panels
+  if (fit !== cam.fit) {
+    cam.fit = fit;
+    st.classList.toggle('fit', fit);
+    if (fit) {
+      lockTableScroll(false);
+      st.scrollTop = 0;
+    } else if (cam.shot === 'wheel') {
+      lockTableScroll(true);
+    }
+  }
+  const scale = aim(cam.shot);
+  wheel.setRenderScale(cam.shot === 'wheel' ? scale * 1.3 : cam.fit ? scale : 1);
+}
+const stageObserver = new ResizeObserver(() => fitStage());
+stageObserver.observe(cam.stage);
+stageObserver.observe(cam.boardZone);
 
 // ------------------------------------------------------------------ spin & results
 function startSpinAnimation(spin) {
@@ -673,12 +800,28 @@ function startSpinAnimation(spin) {
   board.setMarker(null);
   wheel.spin(spin, app.clockOffset);
   const elapsed = Date.now() + app.clockOffset - spin.startedAt;
+  const toLand = spin.duration * LAND_FRAC - elapsed;
+  app.currentSpin = { round: spin.round, result: spin.result, live: toLand > 0 };
   if (elapsed < 1500) {
     sound.bell();
-    sound.roll((spin.duration * 0.9 - elapsed) / 1000);
+    sound.roll(toLand / 1000);
+    callNoMoreBets();
   }
-  // Zoom in on the wheel unless the ball is about to land anyway (late joiners).
-  if (spin.duration * 0.9 - elapsed > 1500) zoomIn(spin);
+  // Over to the wheel, unless the ball is about to drop anyway (late joiners).
+  if (toLand > 2500) go('wheel', { delay: elapsed < CAM_DELAY_MS ? CAM_DELAY_MS - elapsed : 0 });
+}
+
+function callNoMoreBets() {
+  el.band.classList.remove('show');
+  void el.band.offsetWidth;
+  el.band.classList.add('show');
+}
+
+/** The wheel reports the ball has dropped: call the number straight away. */
+function ballLanded(n) {
+  const spin = app.currentSpin;
+  if (!spin || spin.result !== n) return;
+  revealNumber(spin.round, n, spin.live);
 }
 
 function describe(n) {
@@ -691,16 +834,38 @@ function showResult(round, live) {
   if (!round || app.shownResultRound === round.round) return;
   app.shownResultRound = round.round;
   wheel.rest(round.number);
-  // The wheel never announces anything: the result is called once the camera is back on the board.
-  const reveal = () => announce(round, live);
-  if (zoom.busy) zoom.after = reveal;
-  else reveal();
+  revealNumber(round.round, round.number, live && app.currentSpin?.round === round.round && app.currentSpin.live);
+  // Back to the felt; the marker goes down once the camera gets there.
+  const details = () => announceDetails(round, live);
+  if (cam.shot === 'wheel') go('board', { after: details });
+  else if (cam.busy) cam.after = details;
+  else details();
 }
 
-function announce(round, live) {
-  if (app.state?.phase === 'betting') return;
-  app.revealedRound = round.round;
+/** The number badge: shown the moment the ball drops, while the camera is still on the wheel. */
+function revealNumber(roundNo, n, withSound) {
+  if (app.revealedRound === roundNo) return;
+  app.revealedRound = roundNo;
+  const color = colorOf(n);
+  el.announce.className = `announce ${color}`;
+  el.announce.innerHTML = `
+    <div class="ann-badge"><i></i><span>${n}</span></div>
+    <div class="ann-copy">
+      <span class="ann-kicker">Round ${roundNo} · winning number</span>
+      <b class="ann-title">${n} ${cap(color)}</b>
+      <span class="ann-meta">${describe(n)}</span>
+      <span class="ann-you"></span>
+    </div>`;
+  void el.announce.offsetWidth; // restart the pop-in
+  el.announce.classList.add('show');
   updatePhase();
+  if (withSound) sound.bell();
+}
+
+/** Back on the felt: marker on the number, and what it meant for you. */
+function announceDetails(round, live) {
+  if (app.state?.phase === 'betting') return;
+  revealNumber(round.round, round.number, false);
   board.setWinner(round.number);
   board.setMarker(round.number, live || app.state?.phase === 'results');
 
@@ -717,21 +882,10 @@ function announce(round, live) {
         .map((p) => `${esc(p.name)} +${shortChips(p.net)}`)
         .join(' · ')}${others.length > 2 ? ` · +${others.length - 2} more` : ''}</span>`
     : '';
-  el.announce.className = `announce ${round.color}`;
-  el.announce.innerHTML = `
-    <div class="ann-num">${round.number}</div>
-    <div class="ann-copy">
-      <span class="ann-kicker">Round ${round.round} · winning number</span>
-      <b class="ann-title">${round.number} ${cap(round.color)}</b>
-      <span class="ann-meta">${describe(round.number)}</span>
-    </div>
-    <div class="ann-you">${you}${othersHtml}</div>`;
-  void el.announce.offsetWidth; // restart the drop-in transition
-  el.announce.classList.add('show');
-  if (!live) return;
-  sound.bell();
+  $('.ann-you', el.announce).innerHTML = you + othersHtml;
+  el.announce.classList.add('full');
   // Losing chips are swept a moment after the marker goes down.
-  if (mine && mine.net < 0) setTimeout(() => sound.lose(), 1300);
+  if (live && mine && mine.net < 0) setTimeout(() => sound.lose(), 1300);
 }
 
 /** Payout phase: winnings slide onto the felt next to each winning bet. */
@@ -752,19 +906,19 @@ function payWinners(round) {
 }
 
 function hideAnnouncement() {
-  el.announce.classList.remove('show');
+  el.announce.classList.remove('show', 'full');
 }
 
 /** The chip tray sinks away when betting closes and rises back for the next round. */
 function stowChips(on) {
-  const c = zoom.controls;
+  const c = cam.controls;
   if (c.classList.contains('stowed') === on) return;
   c.classList.toggle('stowed', on);
   clearTimeout(stowChips.t);
   c.classList.toggle('rising', !on);
   if (!on) {
     sound.chip(true);
-    stowChips.t = setTimeout(() => c.classList.remove('rising'), 1200);
+    stowChips.t = setTimeout(() => c.classList.remove('rising'), 1500);
   }
 }
 

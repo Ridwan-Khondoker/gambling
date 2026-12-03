@@ -8,7 +8,8 @@ Private European roulette for you and your friends. Play chips only: no real mon
 - **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the table, or reset everyone.
 - **Full European rules (single zero).** Straight, split, street, trio, corner, first four, six line, dozens, columns, red/black, odd/even and high/low, with standard payouts.
 - **The game runs itself.** Each round has four stages: 20 seconds of betting, a 15-second spin, 5 seconds with the marker on the winning number while losing bets are swept, and 3 seconds paying out winners. Nobody has to press anything.
-- **Spin camera.** While the ball rolls, the table zooms in on the wheel and the board fades back. Once the ball settles, the camera pulls back to the board and the result is announced in a banner over the table. Then the chip tray rises again for the next round.
+- **A table you stand at.** On tablets and computers the table is one 3D surface seen at a tilt. Over it sit the countdown (top centre), your total bet and balance (top right), the last numbers (top left) and the chip dock (bottom).
+- **Spin camera.** When the clock hits zero, a "No more bets" call sweeps across the table and the chip dock drops away. Then the camera swings round to the wheel end of the table and drops in close, with the layout behind the wheel. The moment the ball lands, the winning number pops up in a badge above the wheel. When the result is in, the camera pulls back to the felt: the marker goes on the number, losing bets are swept, and winners are paid. Then the dock rises again for the next round. On phones the betting layout stays flat and scrollable, and the camera still swings down to the wheel for every spin.
 - **Table rules the host can change:**
   - betting window length (10–60 seconds)
   - starting chips
