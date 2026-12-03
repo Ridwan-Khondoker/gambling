@@ -65,32 +65,37 @@ test('payouts', () => {
   assert.equal(betReturn('dozen:1', 10, 0, { laPartage: true }), 0);
 });
 
-test('full round: bets, spin, settlement, rebet', async () => {
-  const room = new Room('T2', { random: () => 17, timings: { spinMs: 10, resultsMs: 80 } });
+test('rounds run on their own: betting window, auto spin, settlement, next window', async () => {
+  const room = new Room('T2', { random: () => 17, timings: { betMs: 60, spinMs: 20, resultsMs: 40 } });
   const host = room.addPlayer('Host');
   const sam = room.addPlayer('Sam');
   assert.equal(room.hostId, host.id);
   assert.equal(host.chips, 1000);
+  assert.equal(room.paused, true, 'nothing runs until someone is connected');
+  room.connect(host.id);
+  room.connect(sam.id);
+  assert.equal(room.phase, 'betting');
+  assert.ok(room.phaseEndsAt, 'the clock starts without anyone betting');
 
   room.placeBet(host.id, 'straight:17', 10);
   room.placeBet(host.id, 'red', 100);
   room.placeBet(sam.id, 'black', 50);
   assert.equal(host.chips, 890);
-  assert.ok(room.phaseEndsAt, 'countdown started with the first chip');
 
-  room.hostSpin(host.id);
+  await wait(70); // window closes by itself
   assert.equal(room.phase, 'spinning');
   assert.throws(() => room.placeBet(sam.id, 'red', 5), /No more bets/);
-  await wait(30);
+  await wait(25);
   assert.equal(room.phase, 'results');
   assert.equal(host.chips, 890 + 360); // straight wins, red loses
   assert.equal(sam.chips, 950 + 100);
   assert.equal(room.history[0].number, 17);
   assert.equal(room.lastRound.payouts.find((p) => p.playerId === host.id).net, 250);
 
-  await wait(90);
+  await wait(45);
   assert.equal(room.phase, 'betting');
   assert.equal(room.round, 2);
+  assert.ok(room.phaseEndsAt, 'next window opened automatically');
   room.rebet(host.id);
   assert.deepEqual(
     room.playerBets(host.id).sort((a, b) => a.key.localeCompare(b.key)),
@@ -99,6 +104,28 @@ test('full round: bets, spin, settlement, rebet', async () => {
       { key: 'straight:17', amount: 10 },
     ],
   );
+  room.destroy();
+});
+
+test('empty rounds still spin, and the loop pauses when everyone leaves', async () => {
+  const room = new Room('T3', { random: () => 5, timings: { betMs: 20, spinMs: 10, resultsMs: 10 } });
+  const a = room.addPlayer('A');
+  room.connect(a.id);
+  await wait(35);
+  assert.ok(room.history.length >= 1, 'a spin happened with no bets on the table');
+  assert.equal(room.history[0].number, 5);
+  // Wait for a betting window, then disconnect.
+  while (room.phase !== 'betting') await wait(2);
+  room.disconnect(a.id);
+  assert.equal(room.paused, true);
+  assert.equal(room.phaseEndsAt, null);
+  const spins = room.history.length;
+  await wait(60);
+  assert.equal(room.history.length, spins, 'no spins while nobody is here');
+  room.connect(a.id);
+  assert.equal(room.paused, false);
+  assert.equal(room.phase, 'betting');
+  assert.ok(room.phaseEndsAt);
   room.destroy();
 });
 
@@ -114,7 +141,6 @@ test('cannot overbet, undo and clear refund', () => {
   assert.equal(p.chips, 900);
   room.clearBets(p.id);
   assert.equal(p.chips, 1000);
-  assert.equal(room.phaseEndsAt, null, 'empty table stops the countdown');
   room.destroy();
 });
 
@@ -148,18 +174,6 @@ test('host powers are host-only', () => {
   assert.equal(room.hostId, p.id);
   room.kick(p.id, h.id);
   assert.equal(room.players.size, 1);
-  room.destroy();
-});
-
-test('everyone ready spins early', () => {
-  const room = fastRoom();
-  const a = room.addPlayer('A');
-  const b = room.addPlayer('B');
-  room.placeBet(a.id, 'red', 10);
-  room.setReady(a.id, true);
-  assert.equal(room.phase, 'betting');
-  room.setReady(b.id, true);
-  assert.equal(room.phase, 'spinning');
   room.destroy();
 });
 

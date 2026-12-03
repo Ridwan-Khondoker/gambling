@@ -179,11 +179,9 @@ io.on('connection', (socket) => {
   on('bet:clear', (_, room, me) => room.clearBets(me));
   on('bet:rebet', (_, room, me) => room.rebet(me));
   on('bet:double', (_, room, me) => room.doubleBets(me));
-  on('player:ready', ({ ready }, room, me) => room.setReady(me, ready));
   on('chips:request', ({ amount }, room, me) => room.requestChips(me, amount));
   on('chat:send', ({ text }, room, me) => room.sendChat(me, text));
 
-  on('host:spin', (_, room, me) => room.hostSpin(me));
   on('host:grant', ({ playerId, amount }, room, me) => room.grant(me, playerId, amount));
   on('host:set', ({ playerId, amount }, room, me) => room.setChips(me, playerId, amount));
   on('host:transfer', ({ playerId }, room, me) => room.transferHost(me, playerId));

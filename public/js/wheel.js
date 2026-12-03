@@ -27,6 +27,7 @@ const COLORS = {
   green: ['#13894f', '#0a4f2d'],
 };
 
+const MAX_CANVAS = 2048; // px, caps memory when zoomed on high-DPI screens
 const IDLE_SPEED = 0.28; // rad/s
 const SPIN_SPEED = 1.9;
 
@@ -63,6 +64,7 @@ export class Wheel {
     this.lastFrame = performance.now();
     this.lastTickPocket = null;
     this.size = 0;
+    this.renderScale = 1;
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(canvas);
@@ -71,10 +73,18 @@ export class Wheel {
     requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** Render at a higher resolution while the table is zoomed in on the wheel. */
+  setRenderScale(k) {
+    this.renderScale = Math.max(1, k || 1);
+    this.resize();
+  }
+
   resize() {
-    const css = this.canvas.getBoundingClientRect();
+    // clientWidth ignores CSS transforms, so the zoom never feeds back into this.
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight || w;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const size = Math.round(Math.min(css.width, css.height || css.width) * dpr);
+    const size = Math.round(Math.min(MAX_CANVAS, Math.min(w, h) * dpr * this.renderScale));
     if (!size || size === this.size) return;
     this.size = size;
     this.canvas.width = size;

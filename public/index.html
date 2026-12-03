@@ -66,9 +66,18 @@
         <b id="roomCode">·····</b>
         <span class="code-copy">Copy invite</span>
       </button>
-      <div class="phase" id="phase">
-        <div class="phase-text"><span id="phaseText">Place your bets</span><span id="phaseTimer"></span></div>
-        <div class="phase-bar"><i id="phaseBar"></i></div>
+      <div class="phase" id="phase" aria-live="polite">
+        <div class="clock" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <circle class="clock-track" cx="24" cy="24" r="21" />
+            <circle class="clock-fill" id="clockFill" cx="24" cy="24" r="21" pathLength="100" />
+          </svg>
+          <span id="clockNum">20</span>
+        </div>
+        <div class="phase-copy">
+          <span id="phaseText">Place your bets</span>
+          <small id="phaseSub">Round 1</small>
+        </div>
       </div>
       <div class="top-actions">
         <button id="soundBtn" class="icon-btn" title="Sound"></button>
@@ -108,6 +117,8 @@
           </div>
         </div>
 
+        <div id="spotlight" class="spotlight" aria-hidden="true"></div>
+
         <div class="controls">
           <div class="money">
             <div class="money-item"><span class="money-label">Balance</span><span id="balance" class="money-value">0</span></div>
@@ -119,10 +130,6 @@
             <button id="clearBtn" class="btn btn-ghost btn-sm">Clear</button>
             <button id="rebetBtn" class="btn btn-ghost btn-sm" title="Repeat last round (R)">Rebet</button>
             <button id="doubleBtn" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
-          </div>
-          <div class="main-actions">
-            <button id="readyBtn" class="btn btn-gold">Ready</button>
-            <button id="spinBtn" class="btn btn-red host-only" title="Host: spin now">Spin</button>
           </div>
         </div>
       </section>
@@ -195,17 +202,17 @@
       </header>
       <div class="settings-grid">
         <label class="field">
-          <span>Betting timer</span>
+          <span>Betting window</span>
           <select name="betTime">
-            <option value="0">Off — host spins</option>
+            <option value="10">10 seconds</option>
             <option value="15">15 seconds</option>
             <option value="20">20 seconds</option>
+            <option value="25">25 seconds</option>
             <option value="30">30 seconds</option>
             <option value="45">45 seconds</option>
             <option value="60">60 seconds</option>
-            <option value="90">90 seconds</option>
           </select>
-          <small>Starts when the first chip hits the felt. Everyone pressing Ready spins early.</small>
+          <small>The clock never stops: when it hits zero the wheel spins, and a new window opens after the result. Applies from the next round.</small>
         </label>
         <label class="field">
           <span>Starting chips for new players</span>
@@ -264,7 +271,7 @@
         <li>Pick a chip value from the tray.</li>
         <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line.</li>
         <li>Right-click (or long-press on a phone) a spot to pull your chips back. Undo removes your last chip.</li>
-        <li>The timer starts with the first chip. Hit <b>Ready</b> — when everyone's ready the wheel spins early. The host can spin any time.</li>
+        <li>The clock at the top always runs. Any chips on the felt when it hits zero are in — the wheel spins by itself and the next round opens right after the result.</li>
         <li>Out of chips? Ask the host — they run the bank.</li>
       </ol>
       <table class="payouts">
@@ -279,7 +286,7 @@
           <tr><td>Red · Black · Odd · Even · 1–18 · 19–36</td><td>18 numbers</td><td>1 : 1</td></tr>
         </tbody>
       </table>
-      <p class="muted small">Zero loses every outside bet (unless the host turns on La Partage). Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double, <kbd>Space</kbd> ready.</p>
+      <p class="muted small">Zero loses every outside bet (unless the host turns on La Partage). Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double.</p>
     </div>
   </dialog>
 

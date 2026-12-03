@@ -60,8 +60,9 @@ const el = {
   roomCode: $('#roomCode'),
   phase: $('#phase'),
   phaseText: $('#phaseText'),
-  phaseTimer: $('#phaseTimer'),
-  phaseBar: $('#phaseBar'),
+  phaseSub: $('#phaseSub'),
+  clockFill: $('#clockFill'),
+  clockNum: $('#clockNum'),
   balance: $('#balance'),
   onTable: $('#onTable'),
   chipTray: $('#chipTray'),
@@ -73,8 +74,6 @@ const el = {
   chat: $('#chatList'),
   hoverInfo: $('#hoverInfo'),
   resultBadge: $('#resultBadge'),
-  readyBtn: $('#readyBtn'),
-  spinBtn: $('#spinBtn'),
   layout: $('.layout'),
   panelBadge: $('#panelBadge'),
   chatBadge: $('#chatBadge'),
@@ -260,6 +259,7 @@ function enterRoom(res) {
 }
 
 function backToLanding(message) {
+  zoomOut(true);
   if (app.code) tokens.drop(app.code);
   app.code = null;
   app.me = null;
@@ -302,6 +302,7 @@ function applyState(state) {
     el.resultBadge.classList.remove('show');
     board.setWinner(null);
   }
+  if (state.phase === 'betting' && zoom.active) zoomOut();
 
   // Chips on the felt
   if (state.phase === 'results' && state.lastRound) {
@@ -386,10 +387,6 @@ function renderButtons() {
   $('#clearBtn').disabled = !betting || !mine;
   $('#rebetBtn').disabled = !betting || !me.hasLastBets;
   $('#doubleBtn').disabled = !betting || !mine || me.chips < me.onTable;
-  el.readyBtn.disabled = !betting;
-  el.readyBtn.classList.toggle('active', me.ready);
-  el.readyBtn.textContent = me.ready ? 'Ready ✓' : 'Ready';
-  el.spinBtn.disabled = !betting;
 }
 
 function renderPlayers() {
@@ -406,7 +403,6 @@ function renderPlayers() {
             <span>${esc(p.name)}</span>
             ${p.id === app.state.hostId ? '<i class="crown" title="Host">♛</i>' : ''}
             ${isMe ? '<i class="tag you">YOU</i>' : ''}
-            ${p.ready ? '<i class="tag">READY</i>' : ''}
           </div>
           <div class="psub">${netHtml}${p.onTable ? `<span>betting ${shortChips(p.onTable)}</span>` : ''}</div>
         </div>
@@ -488,48 +484,154 @@ function renderLog() {
 
 const timeOf = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-// ------------------------------------------------------------------ phase / timer
+// ------------------------------------------------------------------ phase clock
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+
 function updatePhase() {
   const s = app.state;
   if (!s) return;
   const now = Date.now() + app.clockOffset;
+  const total = s.phaseEndsAt && s.phaseStartedAt ? s.phaseEndsAt - s.phaseStartedAt : 0;
   const remaining = s.phaseEndsAt ? Math.max(0, s.phaseEndsAt - now) : null;
-  el.phase.classList.remove('spinning', 'results', 'urgent');
-  let text = 'Place your bets';
-  let timer = '';
-  let pct = 100;
-
+  const secs = remaining === null ? null : Math.ceil(remaining / 1000);
+  const pct = remaining === null || !total ? 100 : (remaining / total) * 100;
+  const me = meP();
+  let text;
+  let sub;
   if (s.phase === 'betting') {
-    if (remaining !== null) {
-      const secs = Math.ceil(remaining / 1000);
-      timer = `${secs}s`;
-      pct = (remaining / (s.settings.betTime * 1000)) * 100;
-      if (secs <= 5) {
-        el.phase.classList.add('urgent');
-        if (secs !== app.lastTickSecond && secs > 0) sound.tick(0.6);
-      }
-      app.lastTickSecond = secs;
-    } else if (!s.settings.betTime) {
-      text = s.bets.length ? 'Bets are in — waiting for the host' : 'Place your bets';
-    } else {
-      text = 'Place your bets';
-      timer = '';
-    }
+    text = secs === 0 ? 'No more bets' : 'Place your bets';
+    sub = me?.onTable ? `Round ${s.round} · you're in for ${formatChips(me.onTable)}` : `Round ${s.round} · bet before the clock runs out`;
   } else if (s.phase === 'spinning') {
-    el.phase.classList.add('spinning');
     text = 'No more bets';
-    pct = s.spin ? (remaining / s.spin.duration) * 100 : 0;
+    sub = `Round ${s.round} · the ball is rolling`;
   } else {
-    el.phase.classList.add('results');
     const lr = s.lastRound;
-    text = lr ? `Winning number · ${lr.number} ${lr.color}` : 'Results';
-    pct = remaining !== null ? (remaining / 6500) * 100 : 0;
+    text = lr ? `${lr.number} ${cap(lr.color)} wins` : 'Results';
+    sub = 'Next round opens when the clock runs out';
   }
-  el.phaseText.textContent = text;
-  el.phaseTimer.textContent = timer;
-  el.phaseBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  const urgent = s.phase === 'betting' && secs !== null && secs <= 5;
+  if (urgent && secs > 0 && secs !== app.lastTickSecond) sound.tick(0.6);
+  app.lastTickSecond = secs;
+
+  el.phase.classList.toggle('spinning', s.phase === 'spinning');
+  el.phase.classList.toggle('results', s.phase === 'results');
+  el.phase.classList.toggle('urgent', urgent);
+  if (el.phaseText.textContent !== text) el.phaseText.textContent = text;
+  if (el.phaseSub.textContent !== sub) el.phaseSub.textContent = sub;
+  el.clockNum.textContent = secs === null ? '–' : String(secs);
+  el.clockFill.style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, pct)));
 }
 setInterval(updatePhase, 200);
+
+// ------------------------------------------------------------------ spin camera
+// While the ball is rolling the whole table zooms in on the wheel; the board
+// stays faintly visible around it. The camera pulls back a moment after the
+// result so everyone sees which chips won.
+const ZOOM_MS = 1100;
+const ZOOM_EASE = 'cubic-bezier(.65,0,.35,1)';
+const RESULT_HOLD_MS = 2300; // how long to stay on the wheel after the result
+const zoom = {
+  active: false,
+  timers: [],
+  reduced: matchMedia('(prefers-reduced-motion: reduce)'),
+  area: $('.table-area'),
+  rail: $('.rail'),
+  wrap: $('.wheel-wrap'),
+  controls: $('.controls'),
+  spot: $('#spotlight'),
+};
+
+function clearZoomTimers() {
+  zoom.timers.forEach(clearTimeout);
+  zoom.timers = [];
+}
+
+function lockTableScroll(on) {
+  const a = zoom.area;
+  if (on === a.classList.contains('zoom-lock')) return;
+  if (on) {
+    // Keep the width identical when the scrollbar disappears.
+    const bar = a.offsetWidth - a.clientWidth;
+    const pad = parseFloat(getComputedStyle(a).paddingRight) || 0;
+    a.classList.add('zoom-lock');
+    if (bar > 0) a.style.paddingRight = `${pad + bar}px`;
+  } else {
+    a.classList.remove('zoom-lock');
+    a.style.paddingRight = '';
+  }
+}
+
+/** Point the camera at the wheel. Measures the untransformed layout first. */
+function aimCamera(animate) {
+  const { rail, wrap, spot } = zoom;
+  rail.style.transition = 'none';
+  rail.style.transform = '';
+  const area = zoom.area.getBoundingClientRect();
+  const ctrl = zoom.controls.getBoundingClientRect();
+  const bottom = ctrl.top > area.top + 160 ? Math.min(area.bottom, ctrl.top) : area.bottom;
+  const region = { x: area.left, y: area.top, w: area.width, h: bottom - area.top };
+  const o = rail.getBoundingClientRect();
+  const w = wrap.getBoundingClientRect();
+  if (!w.width || region.h <= 0) return false;
+  const size = Math.min(region.w * 0.92, region.h * 0.9);
+  const scale = Math.min(3.5, Math.max(1, size / w.width));
+  const cx = w.left + w.width / 2;
+  const cy = w.top + w.height / 2;
+  const tx = region.x + region.w / 2 - o.left - scale * (cx - o.left);
+  const ty = region.y + region.h / 2 - o.top - scale * (cy - o.top);
+
+  wheel.setRenderScale(scale);
+  Object.assign(spot.style, {
+    left: `${region.x}px`,
+    top: `${region.y}px`,
+    width: `${region.w}px`,
+    height: `${region.h}px`,
+  });
+  spot.style.setProperty('--r', `${(w.width * scale) / 2}px`);
+  if (animate) {
+    void rail.offsetWidth; // commit the starting transform before transitioning
+    rail.style.transition = `transform ${ZOOM_MS}ms ${ZOOM_EASE}`;
+  }
+  rail.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+  return true;
+}
+
+function zoomIn(spin) {
+  if (zoom.reduced.matches) return;
+  clearZoomTimers();
+  if (!zoom.active) {
+    lockTableScroll(true);
+    if (!aimCamera(true)) {
+      lockTableScroll(false);
+      return;
+    }
+    zoom.active = true;
+    document.body.classList.add('zoomed');
+  }
+  const outAt = spin.startedAt + spin.duration + RESULT_HOLD_MS - (Date.now() + app.clockOffset);
+  zoom.timers.push(setTimeout(zoomOut, Math.max(0, outAt)));
+}
+
+function zoomOut(immediate = false) {
+  clearZoomTimers();
+  if (!zoom.active) return;
+  zoom.active = false;
+  document.body.classList.remove('zoomed');
+  const { rail } = zoom;
+  rail.style.transition = immediate === true ? 'none' : `transform ${ZOOM_MS}ms ${ZOOM_EASE}`;
+  rail.style.transform = '';
+  const done = () => {
+    rail.style.transition = '';
+    lockTableScroll(false);
+    wheel.setRenderScale(1);
+  };
+  if (immediate === true) done();
+  else zoom.timers.push(setTimeout(done, ZOOM_MS + 60));
+}
+
+window.addEventListener('resize', () => {
+  if (zoom.active) aimCamera(false);
+});
 
 // ------------------------------------------------------------------ spin & results
 function startSpinAnimation(spin) {
@@ -543,10 +645,9 @@ function startSpinAnimation(spin) {
   if (elapsed < 1500) {
     sound.bell();
     sound.roll((spin.duration * 0.9 - elapsed) / 1000);
-    // On phones the wheel is often scrolled out of view while betting.
-    const r = $('.wheel-wrap').getBoundingClientRect();
-    if (r.bottom < 60 || r.top > window.innerHeight - 120) $('.wheel-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+  // Zoom in on the wheel unless the ball is about to land anyway (late joiners).
+  if (spin.duration * 0.9 - elapsed > 1500) zoomIn(spin);
 }
 
 function describe(n) {
@@ -573,7 +674,11 @@ function showResult(round, live) {
       // Float returns over each winning spot
       const byKey = new Map();
       for (const b of round.bets) if (b.playerId === app.me && b.returned > 0) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned);
-      for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
+      // Wait for the camera to pull back so the numbers float over the felt in view.
+      const later = zoom.active ? RESULT_HOLD_MS + ZOOM_MS - 200 : 0;
+      setTimeout(() => {
+        for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
+      }, later);
     } else if (mine.returned > 0 && mine.net === 0) {
       toast('Push — you broke even.');
     } else {
@@ -657,8 +762,6 @@ $('#doubleBtn').addEventListener('click', () => {
   sound.chip();
   call('bet:double');
 });
-el.readyBtn.addEventListener('click', () => call('player:ready', { ready: !meP()?.ready }));
-el.spinBtn.addEventListener('click', () => call('host:spin'));
 
 // ------------------------------------------------------------------ top bar
 $('#inviteBtn').addEventListener('click', async () => {
@@ -955,10 +1058,6 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'z') $('#undoBtn').click();
   else if (k === 'r') $('#rebetBtn').click();
   else if (k === 'd') $('#doubleBtn').click();
-  else if (k === ' ' && !e.target.closest('button')) {
-    e.preventDefault();
-    el.readyBtn.click();
-  }
 });
 
 initLanding();

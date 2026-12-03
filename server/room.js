@@ -11,7 +11,7 @@ const PLAYER_COLORS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  betTime: 30, // seconds of countdown once the first chip lands (0 = host spins manually)
+  betTime: 20, // seconds in every betting window; the wheel spins automatically at zero
   startingChips: 1000,
   minBet: 1,
   maxBet: 0, // per spot, per player; 0 = no limit
@@ -21,9 +21,12 @@ export const DEFAULT_SETTINGS = {
 
 export const TIMINGS = {
   spinMs: 9000,
-  resultsMs: 6500,
+  resultsMs: 7000,
   hostGraceMs: 90_000,
+  betMs: null, // test override; normally settings.betTime seconds
 };
+
+export const BET_TIME_RANGE = { min: 5, max: 120 };
 
 export class GameError extends Error {}
 
@@ -73,8 +76,12 @@ export class Room {
     this.players = new Map();
     this.hostId = null;
     this.bets = []; // { id, playerId, key, amount }
+    // Rounds run on their own: betting -> spinning -> results -> betting ...
+    // The loop pauses while nobody is connected and resumes when someone returns.
     this.phase = 'betting';
+    this.phaseStartedAt = null;
     this.phaseEndsAt = null;
+    this.paused = true;
     this.round = 1;
     this.spin = null;
     this.lastRound = null;
@@ -109,7 +116,6 @@ export class Room {
       chips: this.settings.startingChips,
       online: true,
       sockets: 0,
-      ready: false,
       lastBets: [],
       joinedAt: Date.now(),
       stats: { net: 0, biggestWin: 0, spins: 0, wins: 0, received: this.settings.startingChips },
@@ -135,6 +141,7 @@ export class Room {
     p.online = true;
     if (playerId === this.hostId) this.clearHostGrace();
     if (wasOffline) this.addLog(`${p.name} is back.`);
+    if (this.paused) this.startBetting();
     this.touch();
   }
 
@@ -144,9 +151,8 @@ export class Room {
     p.sockets = Math.max(0, p.sockets - 1);
     if (p.sockets === 0) {
       p.online = false;
-      p.ready = false;
       if (playerId === this.hostId) this.startHostGrace();
-      this.maybeAutoSpin();
+      if (!this.anyoneOnline) this.pause();
     }
     this.touch();
   }
@@ -163,8 +169,7 @@ export class Room {
     this.requests = this.requests.filter((r) => r.playerId !== playerId);
     this.addLog(`${p.name} ${reason}.`);
     if (this.hostId === playerId) this.reassignHost();
-    if (this.phase === 'betting' && !this.bets.length) this.phaseEndsAt = null;
-    this.maybeAutoSpin();
+    if (!this.anyoneOnline) this.pause();
     this.touch();
   }
 
@@ -226,9 +231,7 @@ export class Room {
     if (onSpot + amount < minBet) fail(`Table minimum is ${formatChips(minBet)} per spot.`);
     if (maxBet > 0 && onSpot + amount > maxBet) fail(`Table maximum is ${formatChips(maxBet)} per spot.`);
     p.chips -= amount;
-    p.ready = false;
     this.bets.push({ id: randomId(), playerId, key, amount });
-    this.startCountdownIfNeeded();
     this.touch();
   }
 
@@ -245,8 +248,7 @@ export class Room {
       if (this.bets[i].playerId === playerId) {
         p.chips += this.bets[i].amount;
         this.bets.splice(i, 1);
-        p.ready = false;
-        this.afterBetsRemoved();
+        this.touch();
         return;
       }
     }
@@ -261,8 +263,7 @@ export class Room {
       else keep.push(b);
     }
     this.bets = keep;
-    p.ready = false;
-    this.afterBetsRemoved();
+    this.touch();
   }
 
   clearBets(playerId) {
@@ -270,13 +271,6 @@ export class Room {
     this.requireBetting();
     for (const b of this.bets) if (b.playerId === playerId) p.chips += b.amount;
     this.bets = this.bets.filter((b) => b.playerId !== playerId);
-    p.ready = false;
-    this.afterBetsRemoved();
-  }
-
-  afterBetsRemoved() {
-    if (!this.bets.length) this.phaseEndsAt = null;
-    this.maybeAutoSpin();
     this.touch();
   }
 
@@ -317,30 +311,7 @@ export class Room {
       p.chips -= b.amount;
       this.bets.push({ id: randomId(), playerId: p.id, key: b.key, amount: b.amount });
     }
-    p.ready = false;
-    this.startCountdownIfNeeded();
     this.touch();
-  }
-
-  setReady(playerId, ready) {
-    const p = this.requirePlayer(playerId);
-    this.requireBetting();
-    p.ready = Boolean(ready);
-    this.maybeAutoSpin();
-    this.touch();
-  }
-
-  /** Spin early once every connected player has pressed ready. */
-  maybeAutoSpin() {
-    if (this.phase !== 'betting' || !this.bets.length) return;
-    const online = [...this.players.values()].filter((p) => p.online);
-    if (online.length && online.every((p) => p.ready)) this.startSpin();
-  }
-
-  startCountdownIfNeeded() {
-    if (this.phase !== 'betting' || this.phaseEndsAt || !this.settings.betTime) return;
-    this.phaseEndsAt = Date.now() + this.settings.betTime * 1000;
-    this.schedule(this.settings.betTime * 1000, () => this.startSpin());
   }
 
   schedule(ms, fn) {
@@ -348,12 +319,34 @@ export class Room {
     this.timer = setTimeout(fn, ms);
   }
 
-  // ---------------------------------------------------------------- the spin
+  setPhase(phase, ms) {
+    const now = Date.now();
+    this.phase = phase;
+    this.phaseStartedAt = now;
+    this.phaseEndsAt = ms === null ? null : now + ms;
+  }
 
-  hostSpin(playerId) {
-    this.requireHost(playerId);
-    this.requireBetting();
-    this.startSpin();
+  // ---------------------------------------------------------------- the round loop
+
+  get betMs() {
+    return this.timings.betMs ?? this.settings.betTime * 1000;
+  }
+
+  /** Open a betting window; the wheel spins by itself when it closes. */
+  startBetting() {
+    this.paused = false;
+    this.setPhase('betting', this.betMs);
+    this.schedule(this.betMs, () => this.startSpin());
+  }
+
+  /** Nobody is connected: stop the clock (bets stay on the felt). */
+  pause() {
+    // Only an open betting window is stopped. A spin in flight still settles,
+    // and nextRound() won't open another window if nobody is around.
+    if (this.paused || this.phase !== 'betting') return;
+    clearTimeout(this.timer);
+    this.paused = true;
+    this.setPhase('betting', null);
   }
 
   startSpin() {
@@ -361,9 +354,7 @@ export class Room {
     clearTimeout(this.timer);
     const result = this.pickNumber();
     const now = Date.now();
-    this.phase = 'spinning';
-    this.phaseEndsAt = now + this.timings.spinMs;
-    for (const p of this.players.values()) p.ready = false;
+    this.setPhase('spinning', this.timings.spinMs);
     this.spin = {
       round: this.round,
       result,
@@ -427,8 +418,7 @@ export class Room {
     );
 
     this.bets = [];
-    this.phase = 'results';
-    this.phaseEndsAt = Date.now() + this.timings.resultsMs;
+    this.setPhase('results', this.timings.resultsMs);
     this.onEvent('result', this.lastRound);
     this.schedule(this.timings.resultsMs, () => this.nextRound());
     this.touch();
@@ -436,10 +426,12 @@ export class Room {
 
   nextRound() {
     this.round += 1;
-    this.phase = 'betting';
-    this.phaseEndsAt = null;
     this.spin = null;
-    for (const p of this.players.values()) p.ready = false;
+    if (this.anyoneOnline) this.startBetting();
+    else {
+      this.paused = true;
+      this.setPhase('betting', null);
+    }
     this.touch();
   }
 
@@ -496,7 +488,7 @@ export class Room {
   updateSettings(hostId, patch = {}) {
     this.requireHost(hostId);
     const s = { ...this.settings };
-    if ('betTime' in patch) s.betTime = toInt(patch.betTime, { min: 0, max: 600 });
+    if ('betTime' in patch) s.betTime = toInt(patch.betTime, BET_TIME_RANGE);
     if ('startingChips' in patch) s.startingChips = toInt(patch.startingChips, { min: 0, max: MAX_CHIPS });
     if ('minBet' in patch) s.minBet = toInt(patch.minBet, { min: 1, max: MAX_CHIPS });
     if ('maxBet' in patch) s.maxBet = toInt(patch.maxBet, { min: 0, max: MAX_CHIPS });
@@ -505,14 +497,8 @@ export class Room {
     if (s.maxBet > 0 && s.maxBet < s.minBet) fail('Max bet must be at least the min bet.');
     const changed = Object.keys(s).filter((k) => s[k] !== this.settings[k]);
     this.settings = s;
+    // A new betting window length applies from the next round.
     if (changed.length) this.addLog('Host updated the table rules.');
-    // A new timer length applies from the next countdown; turning it off cancels the current one.
-    if (this.phase === 'betting' && !s.betTime && this.phaseEndsAt) {
-      clearTimeout(this.timer);
-      this.phaseEndsAt = null;
-    } else if (this.phase === 'betting' && s.betTime && !this.phaseEndsAt && this.bets.length) {
-      this.startCountdownIfNeeded();
-    }
     this.touch();
   }
 
@@ -524,8 +510,6 @@ export class Room {
       if (p) p.chips += b.amount;
     }
     this.bets = [];
-    this.phaseEndsAt = null;
-    clearTimeout(this.timer);
     for (const p of this.players.values()) {
       p.chips = this.settings.startingChips;
       p.stats = { net: 0, biggestWin: 0, spins: 0, wins: 0, received: this.settings.startingChips };
@@ -595,7 +579,9 @@ export class Room {
       serverNow: Date.now(),
       hostId: this.hostId,
       phase: this.phase,
+      phaseStartedAt: this.phaseStartedAt,
       phaseEndsAt: this.phaseEndsAt,
+      paused: this.paused,
       round: this.round,
       settings: this.settings,
       players: [...this.players.values()]
@@ -606,7 +592,6 @@ export class Room {
           color: p.color,
           chips: p.chips,
           online: p.online,
-          ready: p.ready,
           onTable: betTotals.get(p.id) ?? 0,
           hasLastBets: p.lastBets.length > 0,
           stats: p.stats,
