@@ -1,0 +1,45 @@
+# The Back Room — multiplayer roulette
+
+Private European roulette for you and your friends. Play chips only: no real money and no cash-out.
+
+## What's in it
+
+- **Lobbies.** Open a table and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per table.
+- **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the table, or reset everyone.
+- **Full European rules (single zero).** Straight, split, street, trio, corner, first four, six line, dozens, columns, red/black, odd/even and high/low, with standard payouts.
+- **Table rules the host can change:**
+  - betting timer (or manual spins)
+  - starting chips
+  - min and max bet per spot
+  - *La Partage* (even-money bets get half back when zero hits)
+- **Shared spin.** The server picks the number with `crypto.randomInt` and sends an animation seed, so everyone sees the same ball path.
+- **Live table.** You see other players' chips appear in their colour. There's chat with quick reactions, a round log, and a history strip with red/black/zero stats.
+- **Rejoin on refresh.** Your seat is kept by a token in localStorage, so reloading or reconnecting puts you back in your seat with your chips.
+- **Works on phones.** The board switches to a vertical layout on narrow screens. Long-press a spot to take chips back.
+- **Sound.** Chip clacks, ball ticks and win chimes are synthesized with WebAudio, so there are no audio files.
+
+## Run locally
+
+```bash
+npm install
+npm start            # http://localhost:3000
+npm test             # engine unit tests (payouts, limits, host powers)
+```
+
+## Deploy
+
+It's a single Node process (Express + Socket.IO) that listens on `$PORT`, with a health check at `/healthz`. Any host that supports WebSockets works (Railway, Render, Fly).
+
+All table state is kept in memory. Restarting or redeploying the server closes every open table.
+
+## Layout
+
+```
+server/index.js     HTTP + Socket.IO wiring, rooms registry, rate limiting
+server/room.js      authoritative game engine (bets, spins, settlement, host powers)
+public/js/bets.js   shared rules: wheel order, bet table, payouts (used by server and browser)
+public/js/wheel.js  canvas wheel + deterministic ball physics
+public/js/board.js  SVG betting board, hotspots, chip stacks
+public/js/main.js   client app
+test/               node:test suite for the engine
+```
