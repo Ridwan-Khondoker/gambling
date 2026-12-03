@@ -102,7 +102,6 @@
             <div class="wheel-zone">
               <div class="wheel-wrap">
                 <canvas id="wheel" aria-label="Roulette wheel"></canvas>
-                <div id="resultBadge" class="result-badge" aria-live="polite"></div>
               </div>
               <div class="history-zone">
                 <div class="mini-title">Last numbers</div>
@@ -124,7 +123,7 @@
             <div class="money-item"><span class="money-label">Balance</span><span id="balance" class="money-value">0</span></div>
             <div class="money-item"><span class="money-label">On table</span><span id="onTable" class="money-value dim">0</span></div>
           </div>
-          <div id="chipTray" class="chip-tray" role="radiogroup" aria-label="Chip value"></div>
+          <div id="chipTray" class="chip-tray" role="radiogroup" aria-label="Chip value" data-closed="Bets closed · chips back next round"></div>
           <div class="actions">
             <button id="undoBtn" class="btn btn-ghost btn-sm" title="Undo (Z)">Undo</button>
             <button id="clearBtn" class="btn btn-ghost btn-sm">Clear</button>
@@ -133,6 +132,10 @@
           </div>
         </div>
       </section>
+
+      <div class="announce-wrap" aria-live="assertive">
+        <div id="announce" class="announce"></div>
+      </div>
 
       <aside class="side-panel" id="sidePanel">
         <div class="tabs" role="tablist">

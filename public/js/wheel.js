@@ -27,6 +27,7 @@ const COLORS = {
   green: ['#13894f', '#0a4f2d'],
 };
 
+export const LAND_FRAC = 0.9; // the ball drops into its pocket at this fraction of the spin
 const MAX_CANVAS = 2048; // px, caps memory when zoomed on high-DPI screens
 const IDLE_SPEED = 0.28; // rad/s
 const SPIN_SPEED = 1.9;
@@ -110,7 +111,6 @@ export class Wheel {
     const target = (POCKET_INDEX.get(spin.result) ?? 0) * STEP;
     const startRel = this.ballRel;
     const travel = norm(startRel - target) + TAU * spin.laps;
-    const landFrac = 0.9;
     const jitters = Array.from({ length: 4 }, () => ({
       amp: (rand() - 0.5) * 0.22,
       freq: 2 + rand() * 4,
@@ -123,7 +123,7 @@ export class Wheel {
       // performance.now() timestamp equivalent of the server start time
       start: performance.now() - (Date.now() + clockOffset - spin.startedAt),
       duration: spin.duration,
-      landAt: spin.duration * landFrac,
+      landAt: spin.duration * LAND_FRAC,
       startRel,
       target,
       travel,

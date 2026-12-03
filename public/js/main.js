@@ -1,6 +1,6 @@
 import { BETS, WHEEL_ORDER, colorOf, formatChips, shortChips } from './bets.js';
 import { DENOMS, chipSVG } from './chips.js';
-import { Wheel } from './wheel.js';
+import { Wheel, LAND_FRAC } from './wheel.js';
 import { Board } from './board.js';
 import { sound } from './sound.js';
 
@@ -49,6 +49,7 @@ const app = {
   tab: 'players',
   dialogPlayer: null,
   lastTickSecond: null,
+  revealedRound: null,
 };
 
 const el = {
@@ -73,7 +74,7 @@ const el = {
   log: $('#logList'),
   chat: $('#chatList'),
   hoverInfo: $('#hoverInfo'),
-  resultBadge: $('#resultBadge'),
+  announce: $('#announce'),
   layout: $('.layout'),
   panelBadge: $('#panelBadge'),
   chatBadge: $('#chatBadge'),
@@ -298,11 +299,16 @@ function applyState(state) {
   if (state.phase === 'results' && state.lastRound && app.shownResultRound !== state.lastRound.round) {
     showResult(state.lastRound, false);
   }
-  if (state.phase === 'betting' && prev && prev.phase !== 'betting') {
-    el.resultBadge.classList.remove('show');
-    board.setWinner(null);
+  if (state.phase === 'betting') {
+    // New round: clear the announcement and bring the chips back up.
+    zoom.after = null;
+    if (zoom.active) zoomOut();
+    if (prev && prev.phase !== 'betting') {
+      hideAnnouncement();
+      board.setWinner(null);
+    }
   }
-  if (state.phase === 'betting' && zoom.active) zoomOut();
+  stowChips(state.phase !== 'betting');
 
   // Chips on the felt
   if (state.phase === 'results' && state.lastRound) {
@@ -356,7 +362,7 @@ function renderTray() {
   const chips = meP().chips;
   if (!el.chipTray.childElementCount) {
     el.chipTray.innerHTML = DENOMS.map(
-      (d, i) => `<button class="tray-chip" role="radio" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipSVG(d.value, 54)}</button>`,
+      (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipSVG(d.value, 54)}</button>`,
     ).join('');
     el.chipTray.addEventListener('click', (e) => {
       const btn = e.target.closest('.tray-chip');
@@ -506,8 +512,9 @@ function updatePhase() {
     sub = `Round ${s.round} · the ball is rolling`;
   } else {
     const lr = s.lastRound;
-    text = lr ? `${lr.number} ${cap(lr.color)} wins` : 'Results';
-    sub = 'Next round opens when the clock runs out';
+    const shown = lr && app.revealedRound === lr.round;
+    text = shown ? `${lr.number} ${cap(lr.color)} wins` : 'No more bets';
+    sub = shown ? 'Next round opens when the clock runs out' : `Round ${s.round} · the ball is rolling`;
   }
   const urgent = s.phase === 'betting' && secs !== null && secs <= 5;
   if (urgent && secs > 0 && secs !== app.lastTickSecond) sound.tick(0.6);
@@ -529,9 +536,11 @@ setInterval(updatePhase, 200);
 // result so everyone sees which chips won.
 const ZOOM_MS = 1100;
 const ZOOM_EASE = 'cubic-bezier(.65,0,.35,1)';
-const RESULT_HOLD_MS = 2300; // how long to stay on the wheel after the result
+const LAND_BEAT_MS = 600; // a beat on the ball sitting in its pocket before pulling back
 const zoom = {
-  active: false,
+  active: false, // zoomed in, or on the way in
+  busy: false, // anywhere between starting to zoom in and finishing the zoom out
+  after: null, // runs once the camera is back on the felt
   timers: [],
   reduced: matchMedia('(prefers-reduced-motion: reduce)'),
   area: $('.table-area'),
@@ -606,9 +615,11 @@ function zoomIn(spin) {
       return;
     }
     zoom.active = true;
+    zoom.busy = true;
     document.body.classList.add('zoomed');
   }
-  const outAt = spin.startedAt + spin.duration + RESULT_HOLD_MS - (Date.now() + app.clockOffset);
+  // Pull back as soon as the ball has settled.
+  const outAt = spin.startedAt + spin.duration * LAND_FRAC + LAND_BEAT_MS - (Date.now() + app.clockOffset);
   zoom.timers.push(setTimeout(zoomOut, Math.max(0, outAt)));
 }
 
@@ -624,6 +635,10 @@ function zoomOut(immediate = false) {
     rail.style.transition = '';
     lockTableScroll(false);
     wheel.setRenderScale(1);
+    zoom.busy = false;
+    const next = zoom.after;
+    zoom.after = null;
+    if (next && immediate !== true) next();
   };
   if (immediate === true) done();
   else zoom.timers.push(setTimeout(done, ZOOM_MS + 60));
@@ -638,7 +653,8 @@ function startSpinAnimation(spin) {
   const key = `${spin.round}:${spin.startedAt}`;
   if (key === app.lastSpinKey) return;
   app.lastSpinKey = key;
-  el.resultBadge.classList.remove('show');
+  hideAnnouncement();
+  stowChips(true);
   board.setWinner(null);
   wheel.spin(spin, app.clockOffset);
   const elapsed = Date.now() + app.clockOffset - spin.startedAt;
@@ -651,50 +667,87 @@ function startSpinAnimation(spin) {
 }
 
 function describe(n) {
-  if (n === 0) return '<small>Green</small><small>Zero</small>';
-  return `<small>${colorOf(n)}</small><small>${n % 2 ? 'odd' : 'even'} · ${n <= 18 ? '1–18' : '19–36'}</small>`;
+  if (n === 0) return 'Zero';
+  const dozen = ['1st', '2nd', '3rd'][Math.ceil(n / 12) - 1];
+  return `${n % 2 ? 'Odd' : 'Even'} · ${n <= 18 ? '1–18' : '19–36'} · ${dozen} 12`;
 }
 
 function showResult(round, live) {
   if (!round || app.shownResultRound === round.round) return;
   app.shownResultRound = round.round;
   wheel.rest(round.number);
-  el.resultBadge.className = `result-badge ${round.color}`;
-  el.resultBadge.innerHTML = `<b>${round.number}</b>${describe(round.number)}`;
-  requestAnimationFrame(() => el.resultBadge.classList.add('show'));
+  // The wheel never announces anything: the result is called once the camera is back on the board.
+  const reveal = () => announce(round, live);
+  if (zoom.busy) zoom.after = reveal;
+  else reveal();
+}
+
+function announce(round, live) {
+  if (app.state?.phase === 'betting') return;
+  app.revealedRound = round.round;
+  updatePhase();
   board.setWinner(round.number);
-  if (!live) return;
 
   const mine = round.payouts.find((p) => p.playerId === app.me);
-  if (mine) {
-    if (mine.net > 0) {
-      const big = mine.net >= mine.wagered * 8;
-      sound.win(big);
-      celebrate(mine.net, big);
-      // Float returns over each winning spot
-      const byKey = new Map();
-      for (const b of round.bets) if (b.playerId === app.me && b.returned > 0) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned);
-      // Wait for the camera to pull back so the numbers float over the felt in view.
-      const later = zoom.active ? RESULT_HOLD_MS + ZOOM_MS - 200 : 0;
-      setTimeout(() => {
-        for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
-      }, later);
-    } else if (mine.returned > 0 && mine.net === 0) {
-      toast('Push — you broke even.');
-    } else {
-      sound.lose();
-    }
-  }
+  let you;
+  if (!mine) you = '<span class="none">You sat this one out</span>';
+  else if (mine.net > 0) you = `<span class="win">You won +${formatChips(mine.net)}</span>`;
+  else if (mine.net === 0) you = '<span class="even">Push — you broke even</span>';
+  else you = `<span class="lose">You lost ${formatChips(-mine.net)}</span>`;
   const others = round.payouts.filter((p) => p.playerId !== app.me && p.net > 0);
-  if (others.length) {
-    const top = others[0];
-    toast(`${esc(top.name)} won ${formatChips(top.net)}${others.length > 1 ? ` (+${others.length - 1} more)` : ''}`, 'good', { html: true });
+  const othersHtml = others.length
+    ? `<span class="ann-others">${others
+        .slice(0, 2)
+        .map((p) => `${esc(p.name)} +${shortChips(p.net)}`)
+        .join(' · ')}${others.length > 2 ? ` · +${others.length - 2} more` : ''}</span>`
+    : '';
+  el.announce.className = `announce ${round.color}`;
+  el.announce.innerHTML = `
+    <div class="ann-num">${round.number}</div>
+    <div class="ann-copy">
+      <span class="ann-kicker">Round ${round.round} · winning number</span>
+      <b class="ann-title">${round.number} ${cap(round.color)}</b>
+      <span class="ann-meta">${describe(round.number)}</span>
+    </div>
+    <div class="ann-you">${you}${othersHtml}</div>`;
+  void el.announce.offsetWidth; // restart the drop-in transition
+  el.announce.classList.add('show');
+  if (!live) return;
+  if (!mine || mine.net === 0) return sound.bell();
+
+  if (mine.net > 0) {
+    const big = mine.net >= mine.wagered * 8;
+    sound.win(big);
+    celebrate(big);
+    // Float the returns over each winning spot.
+    const byKey = new Map();
+    for (const b of round.bets) if (b.playerId === app.me && b.returned > 0) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned);
+    for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
+  } else if (mine.net < 0) {
+    sound.lose();
   }
 }
 
-function celebrate(net, big) {
+function hideAnnouncement() {
+  el.announce.classList.remove('show');
+}
+
+/** The chip tray sinks away when betting closes and rises back for the next round. */
+function stowChips(on) {
+  const c = zoom.controls;
+  if (c.classList.contains('stowed') === on) return;
+  c.classList.toggle('stowed', on);
+  clearTimeout(stowChips.t);
+  c.classList.toggle('rising', !on);
+  if (!on) {
+    sound.chip(true);
+    stowChips.t = setTimeout(() => c.classList.remove('rising'), 1200);
+  }
+}
+
+function celebrate(big) {
   const layer = $('#celebrate');
-  layer.innerHTML = `<div class="win-text"><small>${big ? 'Big win' : 'You win'}</small>+${formatChips(net)}</div>`;
+  layer.innerHTML = '';
   const count = big ? 26 : 12;
   for (let i = 0; i < count; i++) {
     const d = DENOMS[Math.floor(Math.random() * Math.min(DENOMS.length, big ? 8 : 5))];
