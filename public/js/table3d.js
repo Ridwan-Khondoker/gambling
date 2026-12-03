@@ -481,11 +481,14 @@ export class Table3D {
       p.tx = this.panX;
       return p;
     }
-    // Wide screens also take in the near half of the wheel, idling at the head of the table.
+    // Square on to the table and centred on the layout. Wide screens open the frame out (evenly on both
+    // sides, so the layout stays centred) far enough to show the rim of the wheel on the left.
     const wide = region.w / region.h > 1.55 && region.w > 900;
+    const mid = (LX0 + LX1) / 2;
+    const left = wide ? WX + 0.3 : LX0 - 0.05;
     const pts = [];
-    for (const x of [wide ? WX + 0.05 : LX0 - 0.05, LX1 + 0.04]) for (const z of [LZ0 - 0.035, LZ1 + 0.05]) for (const y of [0, 0.04]) pts.push(new THREE.Vector3(x, y, z));
-    return this.fit({ tx: wide ? (WX + LX1) / 2 : (LX0 + LX1) / 2, ty: 0, tz: 0.02, az: 7 * DEG, el: 48 * DEG }, pts, region);
+    for (const x of [left, 2 * mid - left]) for (const z of [LZ0 - 0.035, LZ1 + 0.05]) for (const y of [0, 0.04]) pts.push(new THREE.Vector3(x, y, z));
+    return this.fit({ tx: mid, ty: 0, tz: 0.02, az: 0, el: 52 * DEG }, pts, region);
   }
 
   place(cam, p, d = p.dist) {
@@ -585,7 +588,9 @@ export class Table3D {
     }
     if (!this.reduced.matches) {
       const t = now / 1000;
-      p = { ...p, az: p.az + Math.sin(t * 0.21) * 0.35 * DEG, el: p.el + Math.sin(t * 0.17 + 1) * 0.25 * DEG };
+      // the board stays square to the screen; only the wheel shot sways
+      const sway = c.shot === 'wheel' ? 0.35 : 0;
+      p = { ...p, az: p.az + Math.sin(t * 0.21) * sway * DEG, el: p.el + Math.sin(t * 0.17 + 1) * 0.25 * DEG };
     }
     c.cur = p;
     this.applyCamera(p);

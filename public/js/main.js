@@ -634,22 +634,28 @@ function resetCamera() {
 }
 
 /** What each shot must keep clear of: the HUD across the top and, while betting, the chip dock. */
+/** Width of the see-through side panel lying over the right of the stage (0 when it's a drawer). */
+function panelInset() {
+  return getComputedStyle($('#panelBtn')).display === 'none' ? $('#sidePanel').offsetWidth : 0;
+}
+
 function safeArea(shot) {
   const H = stage.clientHeight;
+  const side = panelInset();
   const compact = stage.classList.contains('compact');
   const hudH = el.hud.offsetHeight;
   if (shot === 'wheel') {
     // The dock is away during the spin; the call sits over the far rim.
-    return { top: Math.max(8, hudH - (compact ? 6 : 34)), bottom: compact ? 14 : 22, left: 12, right: 12 };
+    return { top: Math.max(8, hudH - (compact ? 6 : 34)), bottom: compact ? 14 : 22, left: 12, right: 12 + side };
   }
   const dock = controls.firstElementChild;
   const dockTop = controls.offsetTop + (dock?.offsetTop ?? 0);
-  return { top: hudH + (compact ? 4 : -6), bottom: Math.max(8, H - dockTop + (compact ? 6 : 10)), left: compact ? 6 : 26, right: compact ? 6 : 26 };
+  return { top: hudH + (compact ? 4 : -6), bottom: Math.max(8, H - dockTop + (compact ? 6 : 10)), left: compact ? 6 : 26, right: (compact ? 6 : 26) + side };
 }
 
 /** Compact HUD on small screens; re-aim when anything around the table changes size. */
 function fitStage() {
-  const W = stage.clientWidth;
+  const W = stage.clientWidth - panelInset();
   const H = stage.clientHeight;
   if (!W || !H) return;
   stage.classList.toggle('compact', W < 700 || H < 440);

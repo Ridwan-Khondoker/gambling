@@ -23,6 +23,9 @@ const POCKET = [0.168, 0.214]; // pocket floors
 const RING_Y = 0.046;
 const POCKET_Y = 0.03;
 const BALL_R = 0.0095;
+// Frets between pockets: low enough that the ball can hop a few pockets before it settles.
+const FRET_H = 0.0055;
+const FRET_T = 0.0017;
 
 // Normalised ball radius (as in the old flat wheel) -> radius and surface height under the ball.
 const REST = 0.535;
@@ -253,8 +256,7 @@ export class Wheel3D {
     this.rotor.add(lip);
 
     // Frets between the pockets
-    const FRET_H = 0.0125;
-    const fretGeo = new THREE.BoxGeometry(0.0017, FRET_H, POCKET[1] - POCKET[0] + 0.001);
+    const fretGeo = new THREE.BoxGeometry(FRET_T, FRET_H, POCKET[1] - POCKET[0] + 0.001);
     const frets = new THREE.InstancedMesh(fretGeo, chrome, N);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -439,7 +441,7 @@ export class Wheel3D {
     // Ball
     const sf = surface(this.rn, this._s);
     const a = this.wheelAngle + this.ballRel;
-    this.ball.position.set(sf.r * Math.sin(a), sf.y + BALL_R + this.hop, -sf.r * Math.cos(a));
+    this.ball.position.set(sf.r * Math.sin(a), sf.y + BALL_R + this.hop + this.fretLift(sf.r), -sf.r * Math.cos(a));
     // rolling speed over whatever it is touching (bowl when out on the track, rotor once among the pockets)
     if (this.prevBallAngle !== null && dt > 0) {
       let d = a - this.prevBallAngle;
@@ -463,6 +465,17 @@ export class Wheel3D {
       this.glowSprite.position.copy(this.ball.position);
       this.glowSprite.position.y += 0.01;
     }
+  }
+
+  /** Among the pockets the ball rolls up and over each fret rather than through it. */
+  fretLift(r) {
+    if (this.rn >= 0.6) return 0;
+    const f = this.ballRel / STEP - 0.5;
+    const s = Math.abs(f - Math.round(f)) * STEP * r - FRET_T / 2; // gap from the ball's centre to the fret's side
+    let y = BALL_R; // centre height over the pocket floor
+    if (s <= 0) y = FRET_H + BALL_R;
+    else if (s < BALL_R) y = Math.max(BALL_R, FRET_H + Math.sqrt(BALL_R * BALL_R - s * s));
+    return Math.max(0, y - BALL_R - this.hop);
   }
 
   updateBall(t, s) {
