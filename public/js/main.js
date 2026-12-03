@@ -611,7 +611,6 @@ function go(shot, { after = null, delay = 0 } = {}) {
   const visible = stage.offsetParent !== null;
   const ms = visible && !cam.reduced.matches && from !== shot ? (shot === 'wheel' ? CAM_IN_MS : CAM_OUT_MS) : 0;
   table.shot(shot, ms);
-  if (ms) sound.whoosh(shot === 'wheel' ? 1 : -1);
   cam.busy = true;
   const done = () => {
     if (cam.shot !== shot) return;

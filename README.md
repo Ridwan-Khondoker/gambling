@@ -19,7 +19,7 @@ Private European roulette for you and your friends. Play chips only: no real mon
 - **Shared spin.** The server picks the number with `crypto.randomInt` and sends an animation seed, so everyone sees the same ball path.
 - **Live table.** You see other players' chips appear in their colour. There's chat with quick reactions, a round log, and a history strip with red/black/zero stats.
 - **Rejoin on refresh.** Your seat is kept by a token in localStorage, so reloading or reconnecting puts you back in your seat with your chips.
-- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files: chip clacks built from modal resonances, the ball's rolling hum that changes as it drops from the track to the frets, pocket ticks and bounces, a brass bell for the result, win chimes and a crowd cheer for big wins. A soft room tone runs underneath, and sounds are panned to where they happen on the table.
+- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files: chip clacks built from modal resonances, a soft mechanical knock and bearing hum as the dealer sets the wheel going, the ball's roll that changes as it drops from the track to the frets, pocket ticks and bounces, a brass bell for the result, win chimes and a crowd cheer for big wins. Sounds are panned to where they happen on the table.
 
 ## Run locally
 

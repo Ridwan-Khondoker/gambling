@@ -2,8 +2,8 @@
 // small mixing desk: per-sound stereo placement (taken from where the thing is
 // on screen), a shared room reverb, and a compressor on the master bus.
 // Chips are modal "clacks", the ball is a continuous filtered roll driven by
-// its real speed, plus fret ticks, deflector hits, the dealer's bell and a
-// quiet room tone underneath it all.
+// its real speed, plus fret ticks, deflector hits, the wheel's own bearing hum
+// and the dealer's bell. No background noise bed: just the odd distant chip.
 
 const STORE = 'roulette:muted';
 const MASTER = 0.85;
@@ -16,6 +16,7 @@ let pink = null;
 let brown = null;
 let muted = localStorage.getItem(STORE) === '1';
 let roll = null;
+let rotorHum = null;
 let room = null;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -100,7 +101,7 @@ function audio() {
   return ctx;
 }
 
-// Browsers only allow audio after a gesture; the room tone starts then too.
+// Browsers only allow audio after a gesture; the room sounds start then too.
 function unlock() {
   if (!audio()) return;
   startRoom();
@@ -179,49 +180,12 @@ function clack(dest, t, gain, pitch = 1) {
   burst(dest, t, 0.012, { type: 'highpass', freq: 2600, q: 0.7, gain: gain * 0.9 });
 }
 
-// ------------------------------------------------------------------ room tone
+// ------------------------------------------------------------------ room
 
+/** No noise bed: just, now and then, chips at another table. */
 function startRoom() {
   if (room || !ctx) return;
-  room = { timers: [] };
-  const out = ctx.createGain();
-  out.gain.value = 0;
-  out.gain.setTargetAtTime(1, ctx.currentTime, 1.5);
-  out.connect(master);
-  room.out = out;
-  // low air of a busy room
-  const hum = ctx.createBufferSource();
-  hum.buffer = brown;
-  hum.loop = true;
-  const hl = ctx.createBiquadFilter();
-  hl.type = 'lowpass';
-  hl.frequency.value = 260;
-  const hg = ctx.createGain();
-  hg.gain.value = 0.05;
-  hum.connect(hl).connect(hg).connect(out);
-  hum.start();
-  // distant voices: band-limited pink noise that swells and fades
-  const voices = ctx.createBufferSource();
-  voices.buffer = pink;
-  voices.loop = true;
-  const vb = ctx.createBiquadFilter();
-  vb.type = 'bandpass';
-  vb.frequency.value = 520;
-  vb.Q.value = 0.9;
-  const vg = ctx.createGain();
-  vg.gain.value = 0.022;
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.11;
-  const lfoAmt = ctx.createGain();
-  lfoAmt.gain.value = 0.012;
-  lfo.connect(lfoAmt).connect(vg.gain);
-  const vs = ctx.createGain();
-  vs.gain.value = 0.6;
-  voices.connect(vb).connect(vg).connect(out);
-  vg.connect(vs).connect(verbIn);
-  voices.start();
-  lfo.start();
-  // now and then, chips at another table
+  room = {};
   const far = () => {
     if (live()) {
       const t = ctx.currentTime;
@@ -229,9 +193,52 @@ function startRoom() {
       const n = Math.random() > 0.6 ? 3 : 1;
       for (let i = 0; i < n; i++) clack(b, t + i * rand(0.05, 0.12), 0.5, rand(0.85, 1.05));
     }
-    room.timers.push(setTimeout(far, rand(2200, 6500)));
+    room.timer = setTimeout(far, rand(2200, 6500));
   };
-  room.timers.push(setTimeout(far, 3000));
+  room.timer = setTimeout(far, 3000);
+}
+
+// ------------------------------------------------------------------ wheel bearing
+
+/** A low, slightly lumpy mechanical hum: the rotor turning on its spindle. */
+function ensureRotor() {
+  if (rotorHum) return rotorHum;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.value = 40;
+  const o2 = ctx.createOscillator();
+  o2.type = 'triangle';
+  o2.frequency.value = 81;
+  const o2g = ctx.createGain();
+  o2g.gain.value = 0.5;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 240;
+  lp.Q.value = 0.8;
+  // a soft pulse once per pocket-group as the rotor goes round
+  const am = ctx.createGain();
+  am.gain.value = 1;
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 2;
+  const lfoAmt = ctx.createGain();
+  lfoAmt.gain.value = 0.35;
+  lfo.connect(lfoAmt).connect(am.gain);
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+  o.connect(lp);
+  o2.connect(o2g).connect(lp);
+  lp.connect(am).connect(g).connect(pan);
+  pan.connect(master);
+  const send = ctx.createGain();
+  send.gain.value = 0.08;
+  pan.connect(send).connect(verbIn);
+  o.start(t);
+  o2.start(t);
+  lfo.start(t);
+  rotorHum = { o, o2, lfo, g, pan };
+  return rotorHum;
 }
 
 // ------------------------------------------------------------------ ball roll
@@ -401,6 +408,48 @@ export const sound = {
     if (r.pan.pan) r.pan.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.08);
   },
 
+  /** The dealer sets the wheel going: a hand on the turret and the spindle taking up. */
+  wheelStart(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.12, 0.8);
+    // dull knock of the hand on the turret, with a little brass ring in it
+    osc(b, t, 150, 0.16, { type: 'triangle', gain: 0.18, glide: 80 });
+    burst(b, t, 0.035, { type: 'bandpass', freq: 1800, q: 3, gain: 0.045 });
+    osc(b, t + 0.004, 1240, 0.25, { gain: 0.01 });
+    // the spindle taking the weight: a few faint metallic ticks, closing up
+    let at = 0.07;
+    for (let i = 0; i < 6; i++) {
+      const k = 1 - i / 8;
+      osc(b, t + at, rand(3600, 4400), 0.012, { gain: 0.016 * k, attack: 0.0006 });
+      burst(b, t + at, 0.008, { type: 'highpass', freq: 3000, q: 0.7, gain: 0.02 * k });
+      at += 0.075 * (1 - i * 0.1);
+    }
+  },
+
+  /** The rotor's hum, updated every few frames from its speed in rad/s (silent when idling). */
+  rotor(speed, pan = 0) {
+    const level = clamp((speed - 0.35) / 1.55, 0, 1);
+    if (!live()) {
+      if (rotorHum && ctx) rotorHum.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      return;
+    }
+    if (!rotorHum && level < 0.02) return;
+    const r = ensureRotor();
+    const t = ctx.currentTime;
+    const f = 30 + level * 26;
+    r.g.gain.setTargetAtTime(level ** 1.5 * 0.032, t, 0.15);
+    r.o.frequency.setTargetAtTime(f, t, 0.2);
+    r.o2.frequency.setTargetAtTime(f * 2.015, t, 0.2);
+    r.lfo.frequency.setTargetAtTime(Math.max(0.2, (speed / (Math.PI * 2)) * 8), t, 0.2);
+    if (r.pan.pan) r.pan.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.1);
+    // now and then the bearing gives a tiny tick
+    if (Math.random() < level * 0.16) {
+      const b = bus(pan, 0.1, 1);
+      osc(b, t, rand(2800, 4200), 0.01, { gain: 0.006 + level * 0.006, attack: 0.0006 });
+    }
+  },
+
   /** "No more bets": a brass bell, struck twice. */
   bell() {
     if (!live()) return;
@@ -456,35 +505,6 @@ export const sound = {
     const b = bus(pan, 0.15);
     burst(b, t, 0.55, { buffer: pink, freq: 900, q: 0.9, gain: 0.2, attack: 0.08, sweep: 2600 });
     for (let i = 0; i < 6; i++) clack(b, t + 0.08 + i * rand(0.05, 0.09), 0.12, rand(0.9, 1.1));
-  },
-
-  /** Camera sweep between the layout and the wheel. */
-  whoosh(dir = 1) {
-    if (!live()) return;
-    const t = ctx.currentTime;
-    const b = bus(0, 0.2);
-    const src = ctx.createBufferSource();
-    src.buffer = pink;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 0.9;
-    const [a, z] = dir > 0 ? [320, 1300] : [1300, 300];
-    f.frequency.setValueAtTime(a, t);
-    f.frequency.exponentialRampToValueAtTime(z, t + 1.2);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.55);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
-    let node = src.connect(f).connect(g);
-    if (ctx.createStereoPanner) {
-      const p = ctx.createStereoPanner();
-      p.pan.setValueAtTime(-0.5 * dir, t);
-      p.pan.linearRampToValueAtTime(0.5 * dir, t + 1.3);
-      node = node.connect(p);
-    }
-    node.connect(b);
-    src.start(t, rand(0, 2));
-    src.stop(t + 1.5);
   },
 
   /** Winner: a bright chime, plus a shower of chips and a cheer for a big one. */

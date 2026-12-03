@@ -1071,6 +1071,7 @@ export class Table3D {
 
   spin(spin, clockOffset = 0) {
     this.wheel.spin(spin, clockOffset);
+    if (Date.now() + clockOffset - spin.startedAt < 1200) this.sound?.wheelStart?.(this.panOf(this.wheel.rotor));
   }
 
   rest(n, highlight = true) {
@@ -1146,6 +1147,7 @@ export class Table3D {
       if (!this.ballT || now - this.ballT > 50) {
         this.ballT = now;
         this.sound.ball(this.wheel.ballSpeed, this.panOf(this.wheel.ball), this.wheel.zone);
+        this.sound.rotor?.(this.wheel.wheelSpeed, this.panOf(this.wheel.rotor));
       }
     }
 

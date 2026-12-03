@@ -431,7 +431,8 @@ export class Wheel3D {
     if (s) {
       const t = now - s.start;
       const k = Math.max(0, Math.min(1, 1 - t / s.duration));
-      speed = IDLE_SPEED + (SPIN_SPEED - IDLE_SPEED) * k ** 1.6;
+      const up = Math.max(0, Math.min(1, t / 700)); // the dealer's push takes a moment
+      speed = IDLE_SPEED + (SPIN_SPEED - IDLE_SPEED) * k ** 1.6 * up * up * (3 - 2 * up);
       this.updateBall(t, s);
     }
     this.wheelSpeed = speed;
