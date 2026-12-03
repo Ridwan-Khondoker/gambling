@@ -83,7 +83,7 @@ const el = {
 };
 
 const COARSE = matchMedia('(pointer: coarse)').matches;
-const DEFAULT_HINT = COARSE ? 'Tap to bet · hold to take back · drag to look around' : 'Click a spot to bet · right-click to take chips back';
+const DEFAULT_HINT = COARSE ? 'Tap to bet · hold to take one back · drag to look around' : 'Click a spot to bet · right-click to take the last chip back';
 el.hoverInfo.textContent = DEFAULT_HINT;
 
 // ------------------------------------------------------------------ the table (3D)
@@ -679,10 +679,7 @@ function startSpinAnimation(spin) {
   const elapsed = Date.now() + app.clockOffset - spin.startedAt;
   const toLand = spin.duration * LAND_FRAC - elapsed;
   app.currentSpin = { round: spin.round, result: spin.result, live: toLand > 0 };
-  if (elapsed < 1500) {
-    sound.bell();
-    callNoMoreBets();
-  }
+  if (elapsed < 1500) callNoMoreBets();
   // Over to the wheel, unless the ball is about to drop anyway (late joiners).
   if (toLand > 2500) go('wheel', { delay: elapsed < CAM_DELAY_MS ? CAM_DELAY_MS - elapsed : 0 });
 }
@@ -792,7 +789,6 @@ function stowChips(on) {
   clearTimeout(stowChips.t);
   c.classList.toggle('rising', !on);
   if (!on) {
-    sound.trayUp();
     stowChips.t = setTimeout(() => c.classList.remove('rising'), 1500);
   }
 }

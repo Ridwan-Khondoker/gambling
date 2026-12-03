@@ -34,7 +34,7 @@ function addHot(key, x, y, w, h) {
 // ---- zero
 cells.push({ n: 0, x: M, y: M, w: L, h: 3 * S, color: 'green' });
 big.push({ key: 'straight:0', x: M, y: M, w: L * 0.86, h: 3 * S });
-anchors.set('straight:0', { x: M + L * 0.55, y: M + 1.5 * S });
+anchors.set('straight:0', { x: M + L / 2 + 4, y: M + 1.5 * S }); // on the 0 (drawn a touch right of centre in the pointed cell)
 
 // ---- numbers
 for (let c = 0; c < 12; c++) {
@@ -65,7 +65,7 @@ const DZ_Y = M + 3 * S;
   const x = X0 + i * 4 * L;
   boxes.push({ key, x, y: DZ_Y, w: 4 * L, h: DZ, label });
   big.push({ key, x, y: DZ_Y, w: 4 * L, h: DZ });
-  anchors.set(key, { x: x + 2 * L - L * 0.9, y: DZ_Y + DZ / 2 });
+  anchors.set(key, { x: x + 2 * L, y: DZ_Y + DZ / 2 });
 });
 
 // ---- even money
@@ -81,7 +81,7 @@ const OUT_Y = DZ_Y + DZ;
   const x = X0 + i * 2 * L;
   boxes.push({ key, x, y: OUT_Y, w: 2 * L, h: OUT, label, diamond: label ? null : key });
   big.push({ key, x, y: OUT_Y, w: 2 * L, h: OUT });
-  anchors.set(key, { x: x + L - L * 0.55, y: OUT_Y + OUT / 2 });
+  anchors.set(key, { x: x + L, y: OUT_Y + OUT / 2 });
 });
 
 // ---- inside combinations

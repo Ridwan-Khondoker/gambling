@@ -257,16 +257,19 @@ export class Room {
     }
   }
 
+  /** Take back the last chip this player put on `key` (anything under it stays). */
   removeSpot(playerId, key) {
     const p = this.requirePlayer(playerId);
     this.requireBetting();
-    const keep = [];
-    for (const b of this.bets) {
-      if (b.playerId === playerId && b.key === key) p.chips += b.amount;
-      else keep.push(b);
+    for (let i = this.bets.length - 1; i >= 0; i--) {
+      const b = this.bets[i];
+      if (b.playerId === playerId && b.key === key) {
+        p.chips += b.amount;
+        this.bets.splice(i, 1);
+        this.touch();
+        return;
+      }
     }
-    this.bets = keep;
-    this.touch();
   }
 
   clearBets(playerId) {

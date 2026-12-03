@@ -149,6 +149,23 @@ test('cannot overbet, undo and clear refund', () => {
   room.destroy();
 });
 
+test('taking back a spot removes only the last chip put there', () => {
+  const room = fastRoom();
+  const p = room.addPlayer('A');
+  room.placeBet(p.id, 'red', 25);
+  room.placeBet(p.id, 'odd', 10);
+  room.placeBet(p.id, 'red', 5);
+  room.removeSpot(p.id, 'red');
+  assert.equal(room.amountOn(p.id, 'red'), 25);
+  assert.equal(room.amountOn(p.id, 'odd'), 10);
+  assert.equal(p.chips, 965);
+  room.removeSpot(p.id, 'red');
+  assert.equal(room.amountOn(p.id, 'red'), 0);
+  room.removeSpot(p.id, 'red'); // nothing left there: no-op
+  assert.equal(p.chips, 990);
+  room.destroy();
+});
+
 test('table limits', () => {
   const room = fastRoom();
   const h = room.addPlayer('H');

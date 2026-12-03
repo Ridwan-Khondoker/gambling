@@ -10,7 +10,7 @@ Private European roulette for you and your friends. Play chips only: no real mon
 - **The game runs itself.** Each round has four stages: 20 seconds of betting, a 15-second spin, 5 seconds with the marker on the winning number while losing bets are swept, and 3 seconds paying out winners. Nobody has to press anything.
 - **A real 3D table.** The whole table is rendered in WebGL with Three.js: a lit felt layout, a mahogany-and-brass wheel with a spinning rotor and ball, 3D chip stacks, a crystal win marker, soft shadows and a lamp-lit room around it. The countdown (top centre), your total bet and balance (top right), the last numbers (top left) and the chip dock (bottom) sit over the scene.
 - **Cinematic spin.** When the clock hits zero, a "No more bets" call sweeps across the table and the chip dock drops away. The camera cranes round to the wheel, the room lights dim, and the lamp over the wheel comes up. As the ball slows, the camera drifts and pushes in. The moment the ball lands, the winning number pops up in a badge. Then the camera pulls back to the felt. The marker drops onto the number, losing chips slide off to the dealer, and winning stacks get paid out beside your bet with a chip fountain for big wins. Then the dock rises for the next round.
-- **Phones and tablets.** In portrait the camera looks straight down the layout. Drag to slide along the table, tap a spot to bet, and hold a spot to take chips back. If the device struggles, the resolution steps down automatically to keep it smooth.
+- **Phones and tablets.** In portrait the camera looks straight down the layout. Drag to slide along the table, tap a spot to bet, and hold a spot to take back the last chip you put there. If the device struggles, the resolution steps down automatically to keep it smooth.
 - **Table rules the host can change:**
   - betting window length (10–60 seconds)
   - starting chips
@@ -19,7 +19,7 @@ Private European roulette for you and your friends. Play chips only: no real mon
 - **Shared spin.** The server picks the number with `crypto.randomInt` and sends an animation seed, so everyone sees the same ball path.
 - **Live table.** You see other players' chips appear in their colour. There's chat with quick reactions, a round log, and a history strip with red/black/zero stats.
 - **Rejoin on refresh.** Your seat is kept by a token in localStorage, so reloading or reconnecting puts you back in your seat with your chips.
-- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files: chip clacks built from modal resonances, a soft mechanical knock and bearing hum as the dealer sets the wheel going, the ball's roll that changes as it drops from the track to the frets, pocket ticks and bounces, a brass bell for the result, win chimes and a crowd cheer for big wins. Sounds are panned to where they happen on the table.
+- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files. While you bet, the only sound in the background is the countdown. Once the wheel is spun you hear its machinery running (a drone, a bearing rattle and a low rumble that follow the rotor's speed) and the ball striking the frets and deflectors as it drops. Chips clack when you place them, and results get a chime.
 
 ## Run locally
 
