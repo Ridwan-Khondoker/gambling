@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import compression from 'compression';
 import { Server } from 'socket.io';
 import { Room, GameError } from './room.js';
 
@@ -19,6 +20,11 @@ app.use((req, res, next) => {
   next();
 });
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size }));
+app.use(compression());
+// The 3D engine, served straight from the installed package.
+const threeDir = path.join(__dirname, '..', 'node_modules', 'three');
+app.use('/vendor/three/build', express.static(path.join(threeDir, 'build'), { maxAge: '7d' }));
+app.use('/vendor/three/addons', express.static(path.join(threeDir, 'examples', 'jsm'), { maxAge: '7d' }));
 app.use(
   express.static(path.join(__dirname, '..', 'public'), {
     extensions: ['html'],

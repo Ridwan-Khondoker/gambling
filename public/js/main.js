@@ -1,7 +1,6 @@
-import { BETS, WHEEL_ORDER, colorOf, formatChips, shortChips } from './bets.js';
+import { WHEEL_ORDER, colorOf, formatChips, shortChips } from './bets.js';
 import { DENOMS, chipSVG } from './chips.js';
-import { Wheel, LAND_FRAC } from './wheel.js';
-import { Board } from './board.js';
+import { Table3D, LAND_FRAC, renderChipImages } from './table3d.js';
 import { sound } from './sound.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -83,19 +82,45 @@ const el = {
   chatBadge: $('#chatBadge'),
 };
 
-const DEFAULT_HINT = 'Tap a spot to bet · right-click or long-press to take chips back';
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const DEFAULT_HINT = COARSE ? 'Tap to bet · hold to take back · drag to look around' : 'Click a spot to bet · right-click to take chips back';
+el.hoverInfo.textContent = DEFAULT_HINT;
 
-// ------------------------------------------------------------------ wheel & board
-const wheel = new Wheel($('#wheel'), {
-  onTick: (intensity) => sound.tick(intensity),
-  onLand: (n) => ballLanded(n),
-});
-document.fonts?.ready.then(() => wheel.buildLayers());
+// ------------------------------------------------------------------ the table (3D)
+const stage = $('#stage');
+const controls = $('.controls');
+const table = createTable();
 
-const board = new Board($('#board'), {
-  onPlace: placeBet,
-  onRemove: removeSpot,
-  onHover: showHover,
+function createTable() {
+  try {
+    return new Table3D(stage, {
+      sound,
+      onPlace: placeBet,
+      onRemove: removeSpot,
+      onHover: showHover,
+      onLand: (n) => ballLanded(n),
+      safeArea,
+    });
+  } catch (err) {
+    console.error(err);
+    stage.insertAdjacentHTML(
+      'beforeend',
+      '<div class="no-gl"><b>This table needs 3D graphics.</b><span>Your browser could not start WebGL. Try a recent Chrome, Safari, Edge or Firefox, or turn on hardware acceleration.</span></div>',
+    );
+    // Keep the rest of the app running without a table.
+    return new Proxy({}, { get: () => () => {} });
+  }
+}
+
+// Chip tray faces: little renders of the 3D chips (flat drawings until they are ready).
+let chipFaces = null;
+const chipFace = (value, size) =>
+  chipFaces?.get(value) ? `<img src="${chipFaces.get(value)}" width="${size}" height="${size}" alt="" draggable="false">` : chipSVG(value, size);
+Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+  const faces = renderChipImages(128);
+  if (!faces.size) return;
+  chipFaces = faces;
+  for (const btn of el.chipTray.children) btn.innerHTML = chipFace(Number(btn.dataset.value), 54);
 });
 
 // ------------------------------------------------------------------ networking
@@ -260,7 +285,7 @@ function enterRoom(res) {
     for (const m of res.chat ?? []) addChat(m, false);
   }
   applyState(res.state);
-  board.layout();
+  requestAnimationFrame(() => table.resize());
 }
 
 function backToLanding(message) {
@@ -301,7 +326,7 @@ function applyState(state) {
   if (state.phase === 'spinning' && state.spin) {
     startSpinAnimation(state.spin);
   } else if (!prev) {
-    wheel.rest(state.history[0]?.number ?? 0, Boolean(settled));
+    table.rest(state.history[0]?.number ?? 0, Boolean(settled));
   }
   if (settled && app.shownResultRound !== state.lastRound.round) {
     showResult(state.lastRound, false);
@@ -311,8 +336,8 @@ function applyState(state) {
     if (cam.shot !== 'board' || cam.busy) go('board');
     if (prev && prev.phase !== 'betting') {
       hideAnnouncement();
-      board.setWinner(null);
-      board.setMarker(null);
+      table.setWinner(null);
+      table.setMarker(null);
     }
   }
   stowChips(state.phase !== 'betting');
@@ -322,21 +347,20 @@ function applyState(state) {
     const key = `${state.lastRound.round}:${state.phase}`;
     if (app.resultChipsKey !== key) {
       app.resultChipsKey = key;
-      board.setChips(state.lastRound.bets, app.me, state.phase, app.players);
+      table.setChips(state.lastRound.bets, app.me, state.phase, app.players);
       if (state.phase === 'payout' && prev?.phase === 'results') payWinners(state.lastRound);
     }
   } else {
     app.resultChipsKey = null;
-    board.setChips(state.bets, app.me, 'live', app.players);
+    table.setChips(state.bets, app.me, 'live', app.players);
   }
-  board.setLocked(state.phase !== 'betting');
+  table.setLocked(state.phase !== 'betting');
 
   // Chips other players just dropped
   if (prev && state.phase === 'betting') {
     const seen = new Set(prev.bets.map((b) => b.id));
     const fresh = state.bets.filter((b) => !seen.has(b.id) && b.playerId !== app.me);
-    fresh.slice(-6).forEach((b) => board.ping(b.key, app.players.get(b.playerId)?.color));
-    if (fresh.length) sound.chip(true);
+    fresh.slice(-6).forEach((b) => table.ping(b.key, app.players.get(b.playerId)?.color));
   }
 
   renderMoney(prev);
@@ -375,7 +399,7 @@ function renderTray() {
   const chips = meP().chips;
   if (!el.chipTray.childElementCount) {
     el.chipTray.innerHTML = DENOMS.map(
-      (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipSVG(d.value, 54)}</button>`,
+      (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipFace(d.value, 54)}</button>`,
     ).join('');
     el.chipTray.addEventListener('click', (e) => {
       const btn = e.target.closest('.tray-chip');
@@ -529,7 +553,7 @@ function updatePhase() {
   }
   const urgent = betting && secs !== null && secs > 0 && secs <= 5;
   if (urgent && secs !== app.lastTickSecond) {
-    sound.tick(0.6);
+    sound.countdown(secs);
     el.clockNum.classList.remove('tick');
     void el.clockNum.offsetWidth;
     el.clockNum.classList.add('tick');
@@ -556,168 +580,21 @@ function updatePhase() {
 setInterval(updatePhase, 200);
 
 // ------------------------------------------------------------------ camera
-// The table is a single surface; the camera is a 3D transform on it. On
-// larger screens the betting shot frames the layout at a tilt, like standing
-// at the rail. When betting closes the camera swings round to the wheel end of
-// the table and drops in close; once the result is in, it pulls back to the felt.
-// On phones the betting view stays a flat, scrollable table and only the
-// wheel shot is staged.
-const PERSPECTIVE = 1500; // px
-const BOARD_TILT = 20; // deg
-const WHEEL_TILT = 44;
-const CAM_IN_MS = 1500;
-const CAM_OUT_MS = 1300;
-const CAM_EASE = 'cubic-bezier(.65,0,.35,1)';
+// The 3D table has two shots: the betting layout, framed from the player's
+// side of the rail, and the wheel. When betting closes the camera cranes round
+// to the wheel and drops in close; once the number is called it comes back to
+// the felt. Phones look down the length of the layout and can drag along it.
+const CAM_IN_MS = 1700;
+const CAM_OUT_MS = 1500;
 const CAM_DELAY_MS = 650; // "no more bets" lands before the camera moves
-const IDENTITY = `translate(0px, 0px) perspective(${PERSPECTIVE}px) rotateX(0deg) rotateZ(0deg) scale(1) translate(0px, 0px)`;
 
 const cam = {
-  stage: $('#stage'),
-  rail: $('#table'),
-  hud: $('#hud'),
-  controls: $('.controls'),
-  wrap: $('.wheel-wrap'),
-  boardZone: $('.board-zone'),
-  fit: null, // true: framed table (no scrolling); false: scrolling table
   shot: 'board',
   busy: false, // anywhere from leaving the board until the camera is settled back on it
   after: null, // runs once the camera is back on the felt
   timer: null,
   reduced: matchMedia('(prefers-reduced-motion: reduce)'),
 };
-
-/** Layout box of `node` relative to `ancestor` (ignores CSS transforms). */
-function boxIn(node, ancestor) {
-  let x = 0;
-  let y = 0;
-  for (let n = node; n && n !== ancestor; n = n.offsetParent) {
-    x += n.offsetLeft;
-    y += n.offsetTop;
-  }
-  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
-}
-
-/** Where a point on the table ends up on screen for camera `c` (same maths as the CSS transform). */
-function project(c, x, y) {
-  const vx = c.s * (x - c.px);
-  const vy = c.s * (y - c.py);
-  const rz = (c.r * Math.PI) / 180;
-  const ax = (c.a * Math.PI) / 180;
-  const rx = vx * Math.cos(rz) - vy * Math.sin(rz);
-  const ry = vx * Math.sin(rz) + vy * Math.cos(rz);
-  const w = 1 - (ry * Math.sin(ax)) / PERSPECTIVE;
-  return w > 0.05 ? { x: c.x + rx / w, y: c.y + (ry * Math.cos(ax)) / w } : null;
-}
-
-/** Camera that fits `rect` (table coords) inside `region` (stage coords) at tilt `a` and turn `r`. */
-function frameShot(rect, region, a, r, round, alignBottom = false) {
-  const cx = rect.x + rect.w / 2;
-  const cy = rect.y + rect.h / 2;
-  const pts = round
-    ? Array.from({ length: 48 }, (_, i) => {
-        const t = (i / 48) * Math.PI * 2;
-        return [cx + (Math.cos(t) * rect.w) / 2, cy + (Math.sin(t) * rect.h) / 2];
-      })
-    : [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]];
-  const c = { px: cx, py: cy, a, r, s: 1, x: 0, y: 0 };
-  const bounds = () => {
-    const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    for (const [x, y] of pts) {
-      const p = project(c, x, y);
-      if (!p) return null;
-      b.x0 = Math.min(b.x0, p.x);
-      b.x1 = Math.max(b.x1, p.x);
-      b.y0 = Math.min(b.y0, p.y);
-      b.y1 = Math.max(b.y1, p.y);
-    }
-    return b;
-  };
-  let lo = 0.05;
-  let hi = 8;
-  for (let i = 0; i < 30; i++) {
-    c.s = (lo + hi) / 2;
-    const b = bounds();
-    if (b && b.x1 - b.x0 <= region.w && b.y1 - b.y0 <= region.h) lo = c.s;
-    else hi = c.s;
-  }
-  c.s = lo;
-  const b = bounds();
-  c.x = region.x + region.w / 2 - (b.x0 + b.x1) / 2;
-  c.y = alignBottom ? region.y + region.h - b.y1 : region.y + region.h / 2 - (b.y0 + b.y1) / 2;
-  return c;
-}
-
-/** The part of the stage a shot may fill: below the HUD, above the chip dock. */
-function shotRegion(shot) {
-  const st = cam.stage;
-  const top0 = st.getBoundingClientRect().top + st.clientTop;
-  const W = st.clientWidth;
-  const H = st.clientHeight;
-  const hudBottom = cam.hud.getBoundingClientRect().bottom - top0;
-  if (shot === 'wheel') {
-    // The dock is away during the spin, so the wheel gets the full height; the call sits over its far rim.
-    const y = Math.max(8, hudBottom - (cam.fit ? 30 : 4));
-    return { x: 14, y, w: W - 28, h: Math.max(80, H - (cam.fit ? 26 : 14) - y) };
-  }
-  const dockTop = Math.min(H, cam.controls.getBoundingClientRect().top - top0);
-  const y = hudBottom + 2;
-  return { x: 24, y, w: W - 48, h: Math.max(80, dockTop - 12 - y) };
-}
-
-/** Point the camera at `shot`, optionally moving there over `ms`. Returns the zoom factor. */
-function aim(shot, ms = 0) {
-  const { rail, stage } = cam;
-  let transform = IDENTITY;
-  let scale = 1;
-  if (shot === 'wheel' || cam.fit) {
-    const onWheel = shot === 'wheel';
-    const box = boxIn(onWheel ? cam.wrap : cam.boardZone, rail);
-    if (onWheel) {
-      // leave room for the bowl's wooden side
-      const pad = box.w * 0.04;
-      Object.assign(box, { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 });
-    }
-    const c = frameShot(
-      box,
-      shotRegion(shot),
-      onWheel ? WHEEL_TILT : BOARD_TILT,
-      // On the framed table the wheel sits at the left end: swing round so the layout is behind it.
-      onWheel && cam.fit ? -90 : 0,
-      onWheel,
-      // Phones: the layout runs on behind the wheel, so sit the wheel low and show the felt above it.
-      onWheel && !cam.fit,
-    );
-    const ox = rail.offsetLeft - stage.scrollLeft;
-    const oy = rail.offsetTop - stage.scrollTop;
-    transform =
-      `translate(${(c.x - ox).toFixed(1)}px, ${(c.y - oy).toFixed(1)}px) perspective(${PERSPECTIVE}px) ` +
-      `rotateX(${c.a}deg) rotateZ(${c.r}deg) scale(${c.s.toFixed(4)}) translate(${(-c.px).toFixed(1)}px, ${(-c.py).toFixed(1)}px)`;
-    scale = c.s;
-  }
-  if (ms) {
-    void rail.offsetWidth; // commit the starting transform before transitioning
-    rail.style.transition = `transform ${ms}ms ${CAM_EASE}`;
-  } else {
-    rail.style.transition = 'none';
-  }
-  rail.style.transform = transform;
-  return scale;
-}
-
-function lockTableScroll(on) {
-  const a = cam.stage;
-  if (on === a.classList.contains('zoom-lock')) return;
-  if (on) {
-    // Keep the width identical when the scrollbar disappears.
-    const bar = a.offsetWidth - a.clientWidth;
-    const pad = parseFloat(getComputedStyle(a).paddingRight) || 0;
-    a.classList.add('zoom-lock');
-    if (bar > 0) a.style.paddingRight = `${pad + bar}px`;
-  } else {
-    a.classList.remove('zoom-lock');
-    a.style.paddingRight = '';
-  }
-}
 
 /** Move the camera to 'board' or 'wheel'. `after` runs once it arrives. */
 function go(shot, { after = null, delay = 0 } = {}) {
@@ -731,20 +608,14 @@ function go(shot, { after = null, delay = 0 } = {}) {
   const from = cam.shot;
   cam.shot = shot;
   document.body.classList.toggle('on-wheel', shot === 'wheel');
-  const visible = cam.stage.offsetParent !== null;
+  const visible = stage.offsetParent !== null;
   const ms = visible && !cam.reduced.matches && from !== shot ? (shot === 'wheel' ? CAM_IN_MS : CAM_OUT_MS) : 0;
-  if (shot === 'wheel' && !cam.fit) lockTableScroll(true);
-  const scale = aim(shot, ms);
-  // Keep the wheel crisp at whatever size it is about to be drawn.
-  if (shot === 'wheel') wheel.setRenderScale(scale * 1.3);
+  table.shot(shot, ms);
+  if (ms) sound.whoosh(shot === 'wheel' ? 1 : -1);
   cam.busy = true;
   const done = () => {
     if (cam.shot !== shot) return;
-    if (shot === 'board') {
-      lockTableScroll(false);
-      wheel.setRenderScale(cam.fit ? scale : 1);
-      cam.busy = false;
-    }
+    if (shot === 'board') cam.busy = false;
     const next = cam.after;
     cam.after = null;
     next?.();
@@ -759,35 +630,36 @@ function resetCamera() {
   cam.shot = 'board';
   cam.busy = false;
   document.body.classList.remove('on-wheel');
-  lockTableScroll(false);
-  aim('board');
-  wheel.setRenderScale(1);
+  table.shot('board', 0);
 }
 
-/** Pick framed vs scrolling table for the space available, and re-aim. */
-function fitStage() {
-  const st = cam.stage;
-  const W = st.clientWidth;
-  const H = st.clientHeight;
-  if (!W || !H) return;
-  const fit = W >= 700 && H >= 440;
-  st.classList.toggle('narrow', W < 1040); // not enough width to centre the result call between the side panels
-  if (fit !== cam.fit) {
-    cam.fit = fit;
-    st.classList.toggle('fit', fit);
-    if (fit) {
-      lockTableScroll(false);
-      st.scrollTop = 0;
-    } else if (cam.shot === 'wheel') {
-      lockTableScroll(true);
-    }
+/** What each shot must keep clear of: the HUD across the top and, while betting, the chip dock. */
+function safeArea(shot) {
+  const H = stage.clientHeight;
+  const compact = stage.classList.contains('compact');
+  const hudH = el.hud.offsetHeight;
+  if (shot === 'wheel') {
+    // The dock is away during the spin; the call sits over the far rim.
+    return { top: Math.max(8, hudH - (compact ? 6 : 34)), bottom: compact ? 14 : 22, left: 12, right: 12 };
   }
-  const scale = aim(cam.shot);
-  wheel.setRenderScale(cam.shot === 'wheel' ? scale * 1.3 : cam.fit ? scale : 1);
+  const dock = controls.firstElementChild;
+  const dockTop = controls.offsetTop + (dock?.offsetTop ?? 0);
+  return { top: hudH + (compact ? 4 : -6), bottom: Math.max(8, H - dockTop + (compact ? 6 : 10)), left: compact ? 6 : 26, right: compact ? 6 : 26 };
+}
+
+/** Compact HUD on small screens; re-aim when anything around the table changes size. */
+function fitStage() {
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (!W || !H) return;
+  stage.classList.toggle('compact', W < 700 || H < 440);
+  stage.classList.toggle('narrow', W < 1040); // not enough width to centre the result call between the side panels
+  table.retarget(true);
 }
 const stageObserver = new ResizeObserver(() => fitStage());
-stageObserver.observe(cam.stage);
-stageObserver.observe(cam.boardZone);
+stageObserver.observe(stage);
+stageObserver.observe(el.hud);
+stageObserver.observe(controls);
 
 // ------------------------------------------------------------------ spin & results
 function startSpinAnimation(spin) {
@@ -796,15 +668,14 @@ function startSpinAnimation(spin) {
   app.lastSpinKey = key;
   hideAnnouncement();
   stowChips(true);
-  board.setWinner(null);
-  board.setMarker(null);
-  wheel.spin(spin, app.clockOffset);
+  table.setWinner(null);
+  table.setMarker(null);
+  table.spin(spin, app.clockOffset);
   const elapsed = Date.now() + app.clockOffset - spin.startedAt;
   const toLand = spin.duration * LAND_FRAC - elapsed;
   app.currentSpin = { round: spin.round, result: spin.result, live: toLand > 0 };
   if (elapsed < 1500) {
     sound.bell();
-    sound.roll(toLand / 1000);
     callNoMoreBets();
   }
   // Over to the wheel, unless the ball is about to drop anyway (late joiners).
@@ -833,7 +704,7 @@ function describe(n) {
 function showResult(round, live) {
   if (!round || app.shownResultRound === round.round) return;
   app.shownResultRound = round.round;
-  wheel.rest(round.number);
+  table.rest(round.number);
   revealNumber(round.round, round.number, live && app.currentSpin?.round === round.round && app.currentSpin.live);
   // Back to the felt; the marker goes down once the camera gets there.
   const details = () => announceDetails(round, live);
@@ -859,15 +730,15 @@ function revealNumber(roundNo, n, withSound) {
   void el.announce.offsetWidth; // restart the pop-in
   el.announce.classList.add('show');
   updatePhase();
-  if (withSound) sound.bell();
+  if (withSound) sound.reveal();
 }
 
 /** Back on the felt: marker on the number, and what it meant for you. */
 function announceDetails(round, live) {
   if (app.state?.phase === 'betting') return;
   revealNumber(round.round, round.number, false);
-  board.setWinner(round.number);
-  board.setMarker(round.number, live || app.state?.phase === 'results');
+  table.setWinner(round.number);
+  table.setMarker(round.number, live || app.state?.phase === 'results');
 
   const mine = round.payouts.find((p) => p.playerId === app.me);
   let you;
@@ -897,11 +768,10 @@ function payWinners(round) {
     if (b.playerId === app.me && b.returned > b.amount) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned - b.amount);
   }
   const big = mine.net >= mine.wagered * 8;
-  for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
-  sound.chip();
+  for (const [key, amt] of byKey) table.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
   if (mine.net > 0) {
     sound.win(big);
-    celebrate(big);
+    table.celebrate(big);
   }
 }
 
@@ -911,34 +781,15 @@ function hideAnnouncement() {
 
 /** The chip tray sinks away when betting closes and rises back for the next round. */
 function stowChips(on) {
-  const c = cam.controls;
+  const c = controls;
   if (c.classList.contains('stowed') === on) return;
   c.classList.toggle('stowed', on);
   clearTimeout(stowChips.t);
   c.classList.toggle('rising', !on);
   if (!on) {
-    sound.chip(true);
+    sound.trayUp();
     stowChips.t = setTimeout(() => c.classList.remove('rising'), 1500);
   }
-}
-
-function celebrate(big) {
-  const layer = $('#celebrate');
-  layer.innerHTML = '';
-  const count = big ? 26 : 12;
-  for (let i = 0; i < count; i++) {
-    const d = DENOMS[Math.floor(Math.random() * Math.min(DENOMS.length, big ? 8 : 5))];
-    const node = document.createElement('div');
-    node.className = 'flying-chip';
-    node.innerHTML = chipSVG(d.value, 30 + Math.random() * 22);
-    node.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}vw`);
-    node.style.setProperty('--dy', `${-30 - Math.random() * 60}vh`);
-    node.style.setProperty('--rot', `${(Math.random() - 0.5) * 720}deg`);
-    node.style.setProperty('--dur', `${1.2 + Math.random() * 1.2}s`);
-    layer.appendChild(node);
-  }
-  clearTimeout(celebrate.t);
-  celebrate.t = setTimeout(() => (layer.innerHTML = ''), 2800);
 }
 
 // ------------------------------------------------------------------ betting actions
@@ -956,7 +807,6 @@ function placeBet(key) {
     }
     amount = fit.value;
   }
-  sound.chip();
   call('bet:place', { key, amount });
 }
 
@@ -984,14 +834,8 @@ $('#clearBtn').addEventListener('click', () => {
   sound.remove();
   call('bet:clear');
 });
-$('#rebetBtn').addEventListener('click', () => {
-  sound.chip();
-  call('bet:rebet');
-});
-$('#doubleBtn').addEventListener('click', () => {
-  sound.chip();
-  call('bet:double');
-});
+$('#rebetBtn').addEventListener('click', () => call('bet:rebet'));
+$('#doubleBtn').addEventListener('click', () => call('bet:double'));
 
 // ------------------------------------------------------------------ top bar
 $('#inviteBtn').addEventListener('click', async () => {

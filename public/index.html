@@ -13,9 +13,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
+  </script>
+  <link rel="modulepreload" href="/vendor/three/build/three.module.js" />
+  <link rel="modulepreload" href="/vendor/three/build/three.core.js" />
 </head>
 <body>
-  <!-- Shared SVG definitions (chip shading, felt texture) -->
+  <!-- Shared SVG definitions (flat chip shading, used until the 3D chip faces are ready) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <radialGradient id="chipShade" cx="35%" cy="30%" r="75%">
@@ -24,19 +29,6 @@
         <stop offset=".85" stop-color="#000" stop-opacity=".12" />
         <stop offset="1" stop-color="#000" stop-opacity=".35" />
       </radialGradient>
-      <!-- Win marker (the piece placed on the winning number) -->
-      <linearGradient id="markerGlass" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#ffffff" stop-opacity=".55" />
-        <stop offset=".22" stop-color="#ffffff" stop-opacity=".95" />
-        <stop offset=".5" stop-color="#d9ecff" stop-opacity=".45" />
-        <stop offset=".85" stop-color="#ffffff" stop-opacity=".8" />
-        <stop offset="1" stop-color="#b9cbe0" stop-opacity=".6" />
-      </linearGradient>
-      <linearGradient id="markerGold" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#fff3c4" />
-        <stop offset=".45" stop-color="#d9b04f" />
-        <stop offset="1" stop-color="#7a5716" />
-      </linearGradient>
     </defs>
   </svg>
 
@@ -120,19 +112,7 @@
           <div id="band" class="band" aria-hidden="true"><span>No more bets</span></div>
         </div>
 
-        <!-- The table itself: one surface the camera pans, tilts and zooms over -->
-        <div class="rail" id="table">
-          <div class="felt" id="felt">
-            <div class="wheel-zone">
-              <div class="wheel-wrap">
-                <canvas id="wheel" aria-label="Roulette wheel"></canvas>
-              </div>
-            </div>
-            <div class="board-zone">
-              <div id="board" class="board"></div>
-            </div>
-          </div>
-        </div>
+        <!-- The 3D table (a WebGL canvas) is added here by table3d.js, under the HUD and the dock. -->
 
         <div class="controls">
           <div class="dock">
@@ -283,7 +263,7 @@
       </header>
       <ol class="howto">
         <li>Pick a chip value from the tray.</li>
-        <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line.</li>
+        <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line. On a phone, drag the table to slide along the layout.</li>
         <li>Right-click (or long-press on a phone) a spot to pull your chips back. Undo removes your last chip.</li>
         <li>The countdown over the table always runs: 20 seconds to bet, then the bets close, the camera swings over to the wheel and the ball is launched. The winning number is called the moment the ball drops, then it is back to the felt: the marker goes on the number, losing bets come off and winners are paid. Then a new round opens.</li>
         <li>Out of chips? Ask the host — they run the bank.</li>
@@ -305,7 +285,6 @@
   </dialog>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
-  <div id="celebrate" class="celebrate" aria-hidden="true"></div>
 
   <script src="/socket.io/socket.io.min.js"></script>
   <script type="module" src="/js/main.js"></script>
