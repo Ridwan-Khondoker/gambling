@@ -7,7 +7,7 @@ Private European roulette for you and your friends. Play chips only: no real mon
 - **Lobbies.** Open a table and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per table.
 - **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the table, or reset everyone.
 - **Full European rules (single zero).** Straight, split, street, trio, corner, first four, six line, dozens, columns, red/black, odd/even and high/low, with standard payouts.
-- **The game runs itself.** A clock at the top counts down a 20-second betting window. Chips on the felt when it hits zero are in, the wheel spins on its own, and the next round opens after the result. Nobody has to press anything.
+- **The game runs itself.** Each round has four stages: 20 seconds of betting, a 15-second spin, 5 seconds with the marker on the winning number while losing bets are swept, and 3 seconds paying out winners. Nobody has to press anything.
 - **Spin camera.** While the ball rolls, the table zooms in on the wheel and the board fades back. Once the ball settles, the camera pulls back to the board and the result is announced in a banner over the table. Then the chip tray rises again for the next round.
 - **Table rules the host can change:**
   - betting window length (10–60 seconds)

@@ -22,14 +22,14 @@ export function denomFor(amount) {
  * SVG markup for a chip centred on (cx, cy).
  * Uses the shared <defs> (#chipShade) declared in index.html.
  */
-export function chipMarkup(cx, cy, r, amount, { ring = null, label = shortChips(amount), cls = '', upright = '' } = {}) {
+export function chipMarkup(cx, cy, r, amount, { ring = null, label = shortChips(amount), cls = '', upright = '', style = '' } = {}) {
   const d = denomFor(amount);
   const spotR = r * 0.84;
   const circ = 2 * Math.PI * spotR;
   const seg = circ / 12;
   const fontSize = r * (label.length >= 4 ? 0.62 : label.length === 3 ? 0.74 : 0.86);
   return `
-  <g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)})"><g class="chip ${cls}">
+  <g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)})"><g class="chip ${cls}"${style ? ` style="${style}"` : ''}>
     <circle r="${(r + 0.6).toFixed(2)}" cy="${(r * 0.12).toFixed(2)}" fill="rgba(0,0,0,.45)"/>
     ${ring ? `<circle r="${(r + 2.6).toFixed(2)}" fill="none" stroke="${ring}" stroke-width="2.4"/>` : ''}
     <circle r="${r.toFixed(2)}" fill="${d.base}"/>

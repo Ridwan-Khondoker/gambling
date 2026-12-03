@@ -305,6 +305,13 @@ body.zoomed .spotlight { opacity: 1; }
 .chip.lost { animation: chipLost 1.3s 1.4s ease-in forwards; } /* swept just after the camera is back on the felt */
 .chip.won { animation: chipWon .9s ease-in-out infinite alternate; }
 @keyframes chipLost { 40% { opacity: .8; } to { opacity: 0; transform: scale(.4); } }
+.chip.paid { animation: chipPaid .7s cubic-bezier(.2,1.25,.4,1) both, chipWon .9s .7s ease-in-out infinite alternate; }
+@keyframes chipPaid { from { opacity: 0; transform: translate(var(--px, 0), var(--py, -110px)) scale(1.25); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+/* Win marker: dropped onto the winning number */
+.marker { transform-box: fill-box; transform-origin: 50% 100%; filter: drop-shadow(0 0 6px rgba(255,236,170,.55)); pointer-events: none; }
+.marker.drop { animation: markerDrop .75s cubic-bezier(.3,1.45,.5,1) both; }
+@keyframes markerDrop { 0% { opacity: 0; transform: translateY(-70px) scale(1.2); } 45% { opacity: 1; } 70% { transform: translateY(0) scale(1.06, .92); } 100% { opacity: 1; transform: none; } }
+.marker-burst { fill: none; stroke: #ffe9a6; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; pointer-events: none; animation: ping 1s .45s ease-out forwards; }
 @keyframes chipWon { from { filter: drop-shadow(0 0 0 rgba(255,220,120,0)); } to { filter: drop-shadow(0 0 7px rgba(255,220,120,.95)); } }
 .float { fill: var(--gold-2); font-family: var(--sans); font-weight: 800; font-size: 20px; text-anchor: middle; paint-order: stroke; stroke: rgba(0,0,0,.65); stroke-width: 4px; animation: floatUp 2.4s ease-out forwards; pointer-events: none; }
 .float.big { font-size: 26px; fill: #fff3c4; }

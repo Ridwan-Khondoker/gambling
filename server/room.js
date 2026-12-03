@@ -19,9 +19,12 @@ export const DEFAULT_SETTINGS = {
   locked: false, // no new players can join
 };
 
+// A round: betting (settings.betTime) -> spinning -> results (marker on the
+// winning number, losing bets swept) -> payout (winners paid) -> betting ...
 export const TIMINGS = {
-  spinMs: 9000,
-  resultsMs: 7000,
+  spinMs: 15000,
+  resultsMs: 5000,
+  payoutMs: 3000,
   hostGraceMs: 90_000,
   betMs: null, // test override; normally settings.betTime seconds
 };
@@ -362,7 +365,7 @@ export class Room {
       duration: this.timings.spinMs,
       // Shared animation seed so every client sees the same ball path.
       seed: crypto.randomInt(0, 2 ** 31),
-      laps: 4 + crypto.randomInt(0, 3),
+      laps: 6 + crypto.randomInt(0, 3),
     };
     this.onEvent('spin', this.publicSpin());
     this.schedule(this.timings.spinMs, () => this.settle());
@@ -392,35 +395,50 @@ export class Room {
     for (const [playerId, agg] of perPlayer) {
       const p = this.players.get(playerId);
       if (!p) continue;
-      p.chips = Math.min(MAX_CHIPS, p.chips + agg.returned);
-      const net = agg.returned - agg.wagered;
-      p.stats.net += net;
-      p.stats.spins += 1;
-      if (net > 0) {
-        p.stats.wins += 1;
-        p.stats.biggestWin = Math.max(p.stats.biggestWin, net);
-      }
       p.lastBets = this.playerBets(playerId);
-      payouts.push({ playerId, name: p.name, color: p.color, ...agg, net });
+      payouts.push({ playerId, name: p.name, color: p.color, ...agg, net: agg.returned - agg.wagered });
     }
     payouts.sort((a, b) => b.net - a.net);
 
     this.history.unshift({ round: this.round, number: result, color });
     this.history = this.history.slice(0, 100);
-    this.lastRound = { round: this.round, number: result, color, bets: settledBets, payouts };
+    this.lastRound = { round: this.round, number: result, color, bets: settledBets, payouts, paid: false };
+
+    // The marker goes on the number and losing bets come off; winners are paid in the next phase.
+    this.bets = [];
+    this.setPhase('results', this.timings.resultsMs);
+    this.onEvent('result', this.lastRound);
+    this.schedule(this.timings.resultsMs, () => this.payOut());
+    this.touch();
+  }
+
+  payOut() {
+    if (this.phase !== 'results' || !this.lastRound || this.lastRound.paid) return;
+    const { round, number, color, payouts } = this.lastRound;
+    for (const x of payouts) {
+      const p = this.players.get(x.playerId);
+      if (!p) continue; // left the table before being paid
+      p.chips = Math.min(MAX_CHIPS, p.chips + x.returned);
+      p.stats.net += x.net;
+      p.stats.spins += 1;
+      if (x.net > 0) {
+        p.stats.wins += 1;
+        p.stats.biggestWin = Math.max(p.stats.biggestWin, x.net);
+      }
+    }
+    this.lastRound.paid = true;
 
     const winners = payouts.filter((x) => x.net > 0);
-    const headline = `Round ${this.round}: ${result} ${color}`;
+    const headline = `Round ${round}: ${number} ${color}`;
     this.addLog(
       winners.length
         ? `${headline} — ${winners.map((w) => `${w.name} +${formatChips(w.net)}`).join(', ')}`
         : `${headline}${payouts.length ? ' — house sweeps the table' : ''}.`,
     );
 
-    this.bets = [];
-    this.setPhase('results', this.timings.resultsMs);
-    this.onEvent('result', this.lastRound);
-    this.schedule(this.timings.resultsMs, () => this.nextRound());
+    this.setPhase('payout', this.timings.payoutMs);
+    this.onEvent('payout', { round });
+    this.schedule(this.timings.payoutMs, () => this.nextRound());
     this.touch();
   }
 

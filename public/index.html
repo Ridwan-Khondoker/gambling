@@ -24,6 +24,19 @@
         <stop offset=".85" stop-color="#000" stop-opacity=".12" />
         <stop offset="1" stop-color="#000" stop-opacity=".35" />
       </radialGradient>
+      <!-- Win marker (the piece placed on the winning number) -->
+      <linearGradient id="markerGlass" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ffffff" stop-opacity=".55" />
+        <stop offset=".22" stop-color="#ffffff" stop-opacity=".95" />
+        <stop offset=".5" stop-color="#d9ecff" stop-opacity=".45" />
+        <stop offset=".85" stop-color="#ffffff" stop-opacity=".8" />
+        <stop offset="1" stop-color="#b9cbe0" stop-opacity=".6" />
+      </linearGradient>
+      <linearGradient id="markerGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff3c4" />
+        <stop offset=".45" stop-color="#d9b04f" />
+        <stop offset="1" stop-color="#7a5716" />
+      </linearGradient>
     </defs>
   </svg>
 
@@ -274,7 +287,7 @@
         <li>Pick a chip value from the tray.</li>
         <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line.</li>
         <li>Right-click (or long-press on a phone) a spot to pull your chips back. Undo removes your last chip.</li>
-        <li>The clock at the top always runs. Any chips on the felt when it hits zero are in — the wheel spins by itself and the next round opens right after the result.</li>
+        <li>The clock at the top always runs: 20 seconds to bet, then the wheel spins on its own. When the ball settles the marker goes on the winning number and losing bets come off. Winners are paid next, then a new round opens.</li>
         <li>Out of chips? Ask the host — they run the bank.</li>
       </ol>
       <table class="payouts">

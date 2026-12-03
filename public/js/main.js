@@ -44,7 +44,7 @@ const app = {
   chip: Number(localStorage.getItem('roulette:chip')) || 5,
   lastSpinKey: null,
   shownResultRound: null,
-  resultChipsRound: null,
+  resultChipsKey: null,
   unread: 0,
   tab: 'players',
   dialogPlayer: null,
@@ -290,34 +290,40 @@ function applyState(state) {
   document.body.classList.toggle('is-host', isHost());
   $$('.host-only').forEach((n) => n.classList.toggle('hidden', !isHost()));
 
+  // results = marker on the winning number, losing bets swept; payout = winners paid.
+  const settled = (state.phase === 'results' || state.phase === 'payout') && state.lastRound;
+
   // Wheel sync for first load / late joiners
   if (state.phase === 'spinning' && state.spin) {
     startSpinAnimation(state.spin);
   } else if (!prev) {
-    wheel.rest(state.history[0]?.number ?? 0, state.phase === 'results');
+    wheel.rest(state.history[0]?.number ?? 0, Boolean(settled));
   }
-  if (state.phase === 'results' && state.lastRound && app.shownResultRound !== state.lastRound.round) {
+  if (settled && app.shownResultRound !== state.lastRound.round) {
     showResult(state.lastRound, false);
   }
   if (state.phase === 'betting') {
-    // New round: clear the announcement and bring the chips back up.
+    // New round: clear the announcement and marker, and bring the chips back up.
     zoom.after = null;
     if (zoom.active) zoomOut();
     if (prev && prev.phase !== 'betting') {
       hideAnnouncement();
       board.setWinner(null);
+      board.setMarker(null);
     }
   }
   stowChips(state.phase !== 'betting');
 
   // Chips on the felt
-  if (state.phase === 'results' && state.lastRound) {
-    if (app.resultChipsRound !== state.lastRound.round) {
-      app.resultChipsRound = state.lastRound.round;
-      board.setChips(state.lastRound.bets, app.me, 'results', app.players);
+  if (settled) {
+    const key = `${state.lastRound.round}:${state.phase}`;
+    if (app.resultChipsKey !== key) {
+      app.resultChipsKey = key;
+      board.setChips(state.lastRound.bets, app.me, state.phase, app.players);
+      if (state.phase === 'payout' && prev?.phase === 'results') payWinners(state.lastRound);
     }
   } else {
-    app.resultChipsRound = null;
+    app.resultChipsKey = null;
     board.setChips(state.bets, app.me, 'live', app.players);
   }
   board.setLocked(state.phase !== 'betting');
@@ -513,15 +519,23 @@ function updatePhase() {
   } else {
     const lr = s.lastRound;
     const shown = lr && app.revealedRound === lr.round;
-    text = shown ? `${lr.number} ${cap(lr.color)} wins` : 'No more bets';
-    sub = shown ? 'Next round opens when the clock runs out' : `Round ${s.round} · the ball is rolling`;
+    if (!shown) {
+      text = 'No more bets';
+      sub = `Round ${s.round} · the ball is rolling`;
+    } else if (s.phase === 'results') {
+      text = `${lr.number} ${cap(lr.color)}`;
+      sub = 'Marker is down · losing bets come off';
+    } else {
+      text = 'Paying winners';
+      sub = `${lr.number} ${cap(lr.color)} · next round in a moment`;
+    }
   }
   const urgent = s.phase === 'betting' && secs !== null && secs <= 5;
   if (urgent && secs > 0 && secs !== app.lastTickSecond) sound.tick(0.6);
   app.lastTickSecond = secs;
 
   el.phase.classList.toggle('spinning', s.phase === 'spinning');
-  el.phase.classList.toggle('results', s.phase === 'results');
+  el.phase.classList.toggle('results', s.phase === 'results' || s.phase === 'payout');
   el.phase.classList.toggle('urgent', urgent);
   if (el.phaseText.textContent !== text) el.phaseText.textContent = text;
   if (el.phaseSub.textContent !== sub) el.phaseSub.textContent = sub;
@@ -656,6 +670,7 @@ function startSpinAnimation(spin) {
   hideAnnouncement();
   stowChips(true);
   board.setWinner(null);
+  board.setMarker(null);
   wheel.spin(spin, app.clockOffset);
   const elapsed = Date.now() + app.clockOffset - spin.startedAt;
   if (elapsed < 1500) {
@@ -687,6 +702,7 @@ function announce(round, live) {
   app.revealedRound = round.round;
   updatePhase();
   board.setWinner(round.number);
+  board.setMarker(round.number, live || app.state?.phase === 'results');
 
   const mine = round.payouts.find((p) => p.playerId === app.me);
   let you;
@@ -713,18 +729,25 @@ function announce(round, live) {
   void el.announce.offsetWidth; // restart the drop-in transition
   el.announce.classList.add('show');
   if (!live) return;
-  if (!mine || mine.net === 0) return sound.bell();
+  sound.bell();
+  // Losing chips are swept a moment after the marker goes down.
+  if (mine && mine.net < 0) setTimeout(() => sound.lose(), 1300);
+}
 
+/** Payout phase: winnings slide onto the felt next to each winning bet. */
+function payWinners(round) {
+  const mine = round.payouts.find((p) => p.playerId === app.me);
+  if (!mine || mine.returned <= 0) return;
+  const byKey = new Map();
+  for (const b of round.bets) {
+    if (b.playerId === app.me && b.returned > b.amount) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned - b.amount);
+  }
+  const big = mine.net >= mine.wagered * 8;
+  for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
+  sound.chip();
   if (mine.net > 0) {
-    const big = mine.net >= mine.wagered * 8;
     sound.win(big);
     celebrate(big);
-    // Float the returns over each winning spot.
-    const byKey = new Map();
-    for (const b of round.bets) if (b.playerId === app.me && b.returned > 0) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned);
-    for (const [key, amt] of byKey) board.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
-  } else if (mine.net < 0) {
-    sound.lose();
   }
 }
 

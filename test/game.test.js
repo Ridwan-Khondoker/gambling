@@ -4,7 +4,7 @@ import { BETS, betReturn, colorOf, WHEEL_ORDER, numAt } from '../public/js/bets.
 import { Room } from '../server/room.js';
 
 const fastRoom = (number = 17, extra = {}) =>
-  new Room('TEST1', { random: () => number, timings: { spinMs: 5, resultsMs: 5, hostGraceMs: 50 }, ...extra });
+  new Room('TEST1', { random: () => number, timings: { spinMs: 5, resultsMs: 5, payoutMs: 5, hostGraceMs: 50 }, ...extra });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,7 +66,7 @@ test('payouts', () => {
 });
 
 test('rounds run on their own: betting window, auto spin, settlement, next window', async () => {
-  const room = new Room('T2', { random: () => 17, timings: { betMs: 60, spinMs: 20, resultsMs: 40 } });
+  const room = new Room('T2', { random: () => 17, timings: { betMs: 60, spinMs: 20, resultsMs: 30, payoutMs: 30 } });
   const host = room.addPlayer('Host');
   const sam = room.addPlayer('Sam');
   assert.equal(room.hostId, host.id);
@@ -86,13 +86,18 @@ test('rounds run on their own: betting window, auto spin, settlement, next windo
   assert.equal(room.phase, 'spinning');
   assert.throws(() => room.placeBet(sam.id, 'red', 5), /No more bets/);
   await wait(25);
-  assert.equal(room.phase, 'results');
-  assert.equal(host.chips, 890 + 360); // straight wins, red loses
-  assert.equal(sam.chips, 950 + 100);
+  assert.equal(room.phase, 'results', 'marker on the number');
   assert.equal(room.history[0].number, 17);
   assert.equal(room.lastRound.payouts.find((p) => p.playerId === host.id).net, 250);
+  assert.equal(host.chips, 890, 'winners are not paid until the payout phase');
 
-  await wait(45);
+  await wait(35);
+  assert.equal(room.phase, 'payout');
+  assert.equal(host.chips, 890 + 360); // straight wins, red loses
+  assert.equal(sam.chips, 950 + 100);
+  assert.equal(host.stats.net, 250);
+
+  await wait(35);
   assert.equal(room.phase, 'betting');
   assert.equal(room.round, 2);
   assert.ok(room.phaseEndsAt, 'next window opened automatically');
@@ -108,7 +113,7 @@ test('rounds run on their own: betting window, auto spin, settlement, next windo
 });
 
 test('empty rounds still spin, and the loop pauses when everyone leaves', async () => {
-  const room = new Room('T3', { random: () => 5, timings: { betMs: 20, spinMs: 10, resultsMs: 10 } });
+  const room = new Room('T3', { random: () => 5, timings: { betMs: 20, spinMs: 10, resultsMs: 10, payoutMs: 10 } });
   const a = room.addPlayer('A');
   room.connect(a.id);
   await wait(35);

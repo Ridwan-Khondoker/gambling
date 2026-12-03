@@ -39,6 +39,7 @@ export class Board {
     this.render();
     this.setChips(this.lastChips.list, this.lastChips.me, this.lastChips.mode);
     if (this.lastWinner !== undefined) this.setWinner(this.lastWinner);
+    if (this.lastMarker !== undefined) this.setMarker(this.lastMarker, false);
   }
 
   // Map a point in the horizontal frame to the rendered frame (for upright text).
@@ -183,6 +184,7 @@ export class Board {
           <g class="cells">${parts.join('')}</g>
           <path class="grid-lines" d="${this.gridPath(x0)}"/>
           <g class="chips"></g>
+          <g class="markers"></g>
           <g class="hotspots">${hot.join('')}</g>
           <g class="floaters"></g>
         </g>
@@ -191,6 +193,7 @@ export class Board {
     this.svg = this.el.querySelector('svg');
     this.chipLayer = this.el.querySelector('.chips');
     this.floatLayer = this.el.querySelector('.floaters');
+    this.markerLayer = this.el.querySelector('.markers');
     this.cellEls.clear();
     this.outEls = new Map();
     this.el.querySelectorAll('[data-n]').forEach((node) => {
@@ -297,6 +300,36 @@ export class Board {
     }
   }
 
+  /** Put the win marker on the winning number (null takes it off). */
+  setMarker(n, animate = true) {
+    this.lastMarker = n;
+    if (!this.markerLayer) return;
+    this.markerLayer.innerHTML = '';
+    if (n === null || n === undefined) return;
+    const pt = this.anchors.get(`straight:${n}`);
+    if (!pt) return;
+    const { L, S } = this.g;
+    const u = Math.min(L, S) * 0.42;
+    const band = { red: '#c42a30', black: '#1b1c20', green: '#13894f' }[colorOf(n)];
+    const turn = this.vertical ? ' rotate(-90)' : '';
+    const f = (v) => (v * u).toFixed(2);
+    this.markerLayer.innerHTML = `
+      <g transform="translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})${turn}">
+        ${animate ? `<circle class="marker-burst" r="${f(0.7)}"/>` : ''}
+        <g class="marker ${animate ? 'drop' : ''}">
+          <ellipse cx="${f(0.08)}" cy="${f(0.06)}" rx="${f(0.5)}" ry="${f(0.2)}" fill="rgba(0,0,0,.5)"/>
+          <ellipse cx="0" cy="0" rx="${f(0.4)}" ry="${f(0.15)}" fill="url(#markerGold)"/>
+          <path d="M${f(-0.34)} 0 V${f(-0.86)} A${f(0.34)} ${f(0.12)} 0 0 1 ${f(0.34)} ${f(-0.86)} V0 A${f(0.34)} ${f(0.12)} 0 0 1 ${f(-0.34)} 0 Z"
+            fill="url(#markerGlass)" stroke="rgba(255,255,255,.85)" stroke-width="${f(0.03)}"/>
+          <path d="M${f(-0.34)} ${f(-0.36)} V${f(-0.52)} A${f(0.34)} ${f(0.12)} 0 0 0 ${f(0.34)} ${f(-0.52)} V${f(-0.36)} A${f(0.34)} ${f(0.12)} 0 0 1 ${f(-0.34)} ${f(-0.36)} Z"
+            fill="${band}" opacity=".85"/>
+          <ellipse cx="0" cy="${f(-0.86)}" rx="${f(0.34)}" ry="${f(0.12)}" fill="url(#markerGold)"/>
+          <circle cx="0" cy="${f(-1.02)}" r="${f(0.13)}" fill="url(#markerGold)"/>
+          <path d="M${f(-0.2)} ${f(-0.8)} V${f(-0.08)}" stroke="rgba(255,255,255,.9)" stroke-width="${f(0.06)}" stroke-linecap="round"/>
+        </g>
+      </g>`;
+  }
+
   /**
    * @param {Array<{playerId, key, amount, won?, returned?}>} bets
    * @param {Map<string, {color, name}>} players
@@ -336,13 +369,26 @@ export class Board {
         const p = players.get(playerId);
         let cls = playerId === me ? 'mine' : 'theirs';
         if (mode === 'results') cls += agg.won ? ' won' : ' lost';
-        out.push(
-          chipMarkup(cx, cy, r, agg.amount, {
-            ring: p?.color ?? '#888',
-            cls,
-            upright: this.vertical ? 'transform="rotate(-90)"' : '',
-          }),
-        );
+        if (mode === 'payout') {
+          if (!agg.won) return; // swept during the marker phase
+          cls += ' won';
+        }
+        const upright = this.vertical ? 'transform="rotate(-90)"' : '';
+        out.push(chipMarkup(cx, cy, r, agg.amount, { ring: p?.color ?? '#888', cls, upright }));
+        if (mode === 'payout' && agg.returned > agg.amount) {
+          // Winnings slide in from the dealer's side and land beside the bet.
+          const d = r * 2.15;
+          const px = this.vertical ? -110 : 0;
+          const py = this.vertical ? 0 : -110;
+          out.push(
+            chipMarkup(this.vertical ? cx : cx + d, this.vertical ? cy - d : cy, r, agg.returned - agg.amount, {
+              ring: p?.color ?? '#888',
+              cls: `${playerId === me ? 'mine' : 'theirs'} paid`,
+              upright,
+              style: `--px:${px}px;--py:${py}px;animation-delay:${(i * 0.08 + out.length * 0.03).toFixed(2)}s`,
+            }),
+          );
+        }
       });
     }
     this.chipLayer.innerHTML = out.join('');
