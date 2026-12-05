@@ -79,7 +79,8 @@ export class ChipKit {
   }
 
   /**
-   * Fill `group` with a stack for `amount`. The top chip carries the stack's total.
+   * Fill `group` with a stack for `amount`: the fewest chips that make it up, biggest at the bottom,
+   * each showing its own value (so five 5s become one 25 only once they add up to it).
    * `yaw` turns the top chip so its lettering faces the camera. Returns the chip meshes, bottom first.
    */
   fill(group, amount, { yaw = Math.PI / 2, seed = 1 } = {}) {
@@ -87,7 +88,7 @@ export class ChipKit {
     const r = rng(seed);
     const chips = list.map((d, i) => {
       const top = i === list.length - 1;
-      const m = this.mesh(d, top ? shortChips(amount) : undefined);
+      const m = this.mesh(d);
       m.position.set((r() - 0.5) * 0.0026, CHIP_H / 2 + i * CHIP_H + 0.0004, (r() - 0.5) * 0.0026);
       m.rotation.y = top ? yaw + (r() - 0.5) * 0.25 : r() * Math.PI * 2;
       m.userData.restY = m.position.y;

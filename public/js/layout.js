@@ -134,6 +134,6 @@ export function coverage(key) {
   const bet = BETS.get(key);
   if (!bet) return [];
   const box = boxes.find((b) => b.key === key);
-  if (box) return [box];
-  return bet.numbers.map((n) => cells.find((c) => c.n === n)).filter(Boolean);
+  const nums = bet.numbers.map((n) => cells.find((c) => c.n === n)).filter(Boolean);
+  return box ? [box, ...nums] : nums;
 }

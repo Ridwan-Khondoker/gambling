@@ -11,7 +11,7 @@ const PLAYER_COLORS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  betTime: 20, // seconds in every betting window; the wheel spins automatically at zero
+  betTime: 25, // seconds in every betting window; the wheel spins automatically at zero
   startingChips: 1000,
   minBet: 1,
   maxBet: 0, // per spot, per player; 0 = no limit

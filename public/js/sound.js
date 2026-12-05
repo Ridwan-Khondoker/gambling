@@ -2,8 +2,8 @@
 // small mixing desk: per-sound stereo placement (taken from where the thing is
 // on screen), a shared room reverb, and a compressor on the master bus.
 // Chips are modal "clacks". While the wheel turns there are only two things to
-// hear: its machinery, running continuously and following the rotor's speed,
-// and the ball striking the frets and deflectors. Nothing plays in the
+// hear: its mechanism (a quiet hum and a soft, even tick that slows with the
+// rotor) and the ball striking the frets and deflectors. Nothing plays in the
 // background between spins except the countdown.
 
 const STORE = 'roulette:muted';
@@ -14,7 +14,6 @@ let master = null;
 let verbIn = null;
 let white = null;
 let pink = null;
-let brown = null;
 let muted = localStorage.getItem(STORE) === '1';
 let rotorHum = null;
 
@@ -94,7 +93,6 @@ function audio() {
     verbIn.connect(verb).connect(verbTone).connect(master);
     white = makeNoise(2, 'white');
     pink = makeNoise(4, 'pink');
-    brown = makeNoise(4, 'brown');
   }
   if (ctx.state === 'suspended' && !muted) ctx.resume();
   return ctx;
@@ -181,9 +179,10 @@ function clack(dest, t, gain, pitch = 1) {
 // ------------------------------------------------------------------ wheel bearing
 
 /**
- * The wheel's machinery while it turns: a motor-like drone with a slight lump once
- * per pocket group, a fine rattle from the bearing, and a low rumble from the
- * cabinet. Built once, then driven by the rotor's speed.
+ * The wheel's mechanism while it turns: a quiet, steady hum (pure tones, no buzz,
+ * swelling gently once a turn) under a soft, even "tk tk tk" as the rotor turns
+ * on its bearing, slowing down as the wheel slows. The ticks are scheduled from
+ * the rotor's speed in rotor().
  */
 function ensureRotor() {
   if (rotorHum) return rotorHum;
@@ -193,70 +192,41 @@ function ensureRotor() {
   const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
   out.connect(pan).connect(master);
   const send = ctx.createGain();
-  send.gain.value = 0.06;
+  send.gain.value = 0.1;
   pan.connect(send).connect(verbIn);
 
-  // drone: two saws a fifth apart through a low-pass, lumped by the rotation
-  const o1 = ctx.createOscillator();
-  o1.type = 'sawtooth';
-  const o2 = ctx.createOscillator();
-  o2.type = 'sawtooth';
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 1100;
-  lp.Q.value = 0.9;
-  // body of the drone where small speakers can carry it
-  const body = ctx.createBiquadFilter();
-  body.type = 'peaking';
-  body.frequency.value = 420;
-  body.Q.value = 0.8;
-  body.gain.value = 7;
-  const cut = ctx.createBiquadFilter();
-  cut.type = 'highpass';
-  cut.frequency.value = 110;
-  const lump = ctx.createGain();
-  lump.gain.value = 1;
+  const swell = ctx.createGain();
+  swell.gain.value = 1;
   const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.3;
   const lfoAmt = ctx.createGain();
-  lfoAmt.gain.value = 0.22;
-  lfo.connect(lfoAmt).connect(lump.gain);
-  const droneG = ctx.createGain();
-  droneG.gain.value = 0.55;
-  o1.connect(lp);
-  o2.connect(lp);
-  lp.connect(body).connect(cut).connect(lump).connect(droneG).connect(out);
-
-  // bearing rattle: the reset click of a low saw, rung through a narrow band, a little uneven
-  const rat = ctx.createOscillator();
-  rat.type = 'sawtooth';
-  const bp = ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.value = 1500;
-  bp.Q.value = 2.5;
-  const ratG = ctx.createGain();
-  ratG.gain.value = 3;
-  const wob = ctx.createOscillator();
-  wob.frequency.value = 1.3;
-  const wobAmt = ctx.createGain();
-  wobAmt.gain.value = 1.4;
-  wob.connect(wobAmt).connect(ratG.gain);
-  rat.connect(bp).connect(ratG).connect(out);
-
-  // cabinet rumble
-  const rum = ctx.createBufferSource();
-  rum.buffer = brown;
-  rum.loop = true;
-  const rlp = ctx.createBiquadFilter();
-  rlp.type = 'lowpass';
-  rlp.frequency.value = 260;
-  const rumG = ctx.createGain();
-  rumG.gain.value = 0.3;
-  rum.connect(rlp).connect(rumG).connect(out);
-
-  for (const n of [o1, o2, lfo, rat, wob]) n.start(t);
-  rum.start(t);
-  rotorHum = { out, pan, o1, o2, lfo, rat };
+  lfoAmt.gain.value = 0.3;
+  lfo.connect(lfoAmt).connect(swell.gain);
+  const oscs = [
+    [98, 1],
+    [196, 0.55],
+    [294, 0.22],
+  ].map(([f, a]) => {
+    const o = ctx.createOscillator();
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.value = a * 0.1;
+    o.connect(g).connect(swell);
+    o.start(t);
+    return o;
+  });
+  swell.connect(out);
+  lfo.start(t);
+  rotorHum = { out, pan, lfo, oscs, nextTick: 0 };
   return rotorHum;
+}
+
+/** One soft tick of the turning rotor: a muted wooden knock with a touch of contact. */
+function rotorTick(at, level, pan) {
+  const b = bus(pan, 0.08);
+  const g = 0.05 + 0.06 * level;
+  osc(b, at, rand(520, 600), 0.024, { type: 'triangle', gain: g, attack: 0.001 });
+  osc(b, at, rand(1150, 1300), 0.012, { gain: g * 0.35, attack: 0.0008 });
 }
 
 // ------------------------------------------------------------------ API
@@ -349,7 +319,7 @@ export const sound = {
     });
   },
 
-  /** The wheel's machinery, updated every few frames from the rotor's speed in rad/s (silent when idling). */
+  /** The wheel's mechanism, updated every few frames from the rotor's speed in rad/s (silent when idling). */
   rotor(speed, pan = 0) {
     const level = clamp((speed - 0.35) / 1.55, 0, 1);
     if (!live()) {
@@ -359,14 +329,20 @@ export const sound = {
     if (!rotorHum && level < 0.01) return;
     const r = ensureRotor();
     const t = ctx.currentTime;
-    // stays clearly there for the whole spin, easing away as the wheel slows
-    r.out.gain.setTargetAtTime(Math.sqrt(level) * 0.068, t, level > 0 ? 0.12 : 0.3);
-    const f = 66 + level * 38;
-    r.o1.frequency.setTargetAtTime(f, t, 0.2);
-    r.o2.frequency.setTargetAtTime(f * 1.503, t, 0.2);
-    r.lfo.frequency.setTargetAtTime(Math.max(0.15, (speed / (Math.PI * 2)) * 8), t, 0.2);
-    r.rat.frequency.setTargetAtTime(7 + level * 17, t, 0.2);
+    r.out.gain.setTargetAtTime(Math.sqrt(level) * 0.11, t, level > 0 ? 0.15 : 0.3);
+    r.lfo.frequency.setTargetAtTime(Math.max(0.05, speed / (Math.PI * 2)), t, 0.3);
     if (r.pan.pan) r.pan.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.1);
+    // ticks: 24 a turn, scheduled a little ahead at the current speed
+    if (level < 0.02) {
+      r.nextTick = 0;
+      return;
+    }
+    const gap = (Math.PI * 2) / 24 / speed;
+    if (r.nextTick < t - 0.15) r.nextTick = t + 0.01;
+    while (r.nextTick < t + 0.12) {
+      if (r.nextTick >= t) rotorTick(r.nextTick, level, pan);
+      r.nextTick += gap * rand(0.96, 1.04);
+    }
   },
 
   /** "No more bets": a brass bell, struck twice. */

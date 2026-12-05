@@ -312,7 +312,7 @@ export class Table3D {
       this.scene.add(m);
       return m;
     };
-    this.hoverPlanes = Array.from({ length: 6 }, () => plane(0xfff1c4));
+    this.hoverPlanes = Array.from({ length: 20 }, () => plane(0xfff1c4)); // an outside bet lights its box and up to 18 numbers
     this.winPlanes = Array.from({ length: 8 }, () => plane(0xffd46e));
     this.ringGeo = flat(new THREE.RingGeometry(CHIP_R + 0.0028, CHIP_R + 0.0072, 48));
     this.glowGeo = flat(new THREE.PlaneGeometry(0.15, 0.15));
@@ -1180,7 +1180,7 @@ export class Table3D {
 
     const t = now / 1000;
     // hover & winner glows
-    for (const m of this.hoverPlanes) if (m.visible) m.material.opacity = 0.15 + 0.05 * Math.sin(t * 6);
+    for (const m of this.hoverPlanes) if (m.visible) m.material.opacity = 0.24 + 0.06 * Math.sin(t * 6);
     if (this.winner !== null) {
       const e = (now - this.winAt) / 1000;
       for (const m of this.winPlanes) {
