@@ -1,0 +1,117 @@
+/* Which screen is up: the casino floor, or the table you are sitting at. */
+body[data-view="floor"] #stage, body[data-view="floor"] #bacStage,
+body[data-view="roulette"] #floorStage, body[data-view="roulette"] #bacStage,
+body[data-view="baccarat"] #floorStage, body[data-view="baccarat"] #stage { display: none; }
+.table-area.enter { animation: stageIn .55s ease both; }
+@keyframes stageIn { from { opacity: 0; } }
+
+/* top bar: the way back to the floor at a table; your chips on the floor */
+.floor-btn {
+  display: none; align-items: center; gap: 6px; padding: 7px 14px 7px 9px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-strong); background: rgba(216,180,90,.1); color: var(--gold-2); font-weight: 600; font-size: 13.5px;
+  transition: background .2s, border-color .2s;
+}
+.floor-btn:hover { background: rgba(216,180,90,.2); border-color: var(--gold); }
+body:not([data-view="floor"]) .floor-btn { display: inline-flex; }
+body:not([data-view="floor"]) .wallet { display: none; }
+body[data-view="floor"] .wallet { margin-left: auto; }
+body[data-view="floor"] .top-actions { margin-left: 0; }
+@media (max-width: 760px) {
+  .floor-btn span { display: none; }
+  .floor-btn { padding: 7px 9px; }
+  body:not([data-view="floor"]) .brand-small { display: none; }
+  .wallet { padding: 4px 10px 4px 5px; }
+  .wallet b { font-size: 16px; }
+}
+
+/* The rules dialog shows the game you are playing (both on the floor). */
+body[data-view="roulette"] .rules-part[data-rules="baccarat"],
+body[data-view="baccarat"] .rules-part[data-rules="roulette"] { display: none; }
+.rules-part h3 { margin: 18px 0 4px; font-family: var(--serif); font-size: 22px; color: var(--gold-2); }
+.rules-part h3 small { font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.payouts td small { color: var(--muted); font-size: 11px; }
+
+/* ------------------------------------------------------------------ floor plates, live */
+.plate-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 10px;
+  font-size: 12.5px; font-weight: 600; color: var(--gold-2); white-space: nowrap;
+}
+.plate-status .trail { display: flex; gap: 3px; }
+.plate-status .hnum { width: 19px; height: 19px; font-size: 9.5px; border-width: 1px; box-shadow: none; }
+.plate-status .hnum:first-child { width: 19px; height: 19px; font-size: 9.5px; border-color: rgba(255,255,255,.25); box-shadow: none; }
+.plate-status .bead { width: 17px; height: 17px; font-size: 9px; }
+.plate.full .plate-go { opacity: .6; }
+.faces i.away { opacity: .45; }
+.seat-tag.me b { box-shadow: 0 0 0 2px rgba(12,10,8,.85), 0 0 0 4px var(--gold-2), 0 0 18px rgba(243,221,155,.6), 0 6px 14px rgba(0,0,0,.7); }
+.seat-tag.away { opacity: .45; }
+body.flying .plates .seat-tag { opacity: 0; transition: opacity .3s; }
+.floor-area.flat .plates { position: static; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 140px 16px 16px; }
+.floor-area.flat .plate { position: static; width: auto; height: auto; transform: none !important; }
+.floor-area.flat .plate-card { position: static; transform: none; }
+.floor-area.flat .plate-body { grid-template-rows: 1fr; }
+
+/* ------------------------------------------------------------------ baccarat: scoreboard */
+.bead-road {
+  display: grid; grid-template-rows: repeat(6, 17px); grid-auto-flow: column; grid-auto-columns: 17px; gap: 3px;
+  min-height: 0; padding: 6px; border-radius: 10px; width: max-content; max-width: 100%; overflow: hidden;
+  background: rgba(244,238,224,.06); border: 1px solid rgba(243,221,155,.16);
+}
+.bead {
+  position: relative; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%;
+  font: 800 9.5px/1 var(--sans); color: #fff; font-style: normal; text-shadow: 0 1px 0 rgba(0,0,0,.4);
+  box-shadow: inset 0 -2px 3px rgba(0,0,0,.35);
+}
+.bead.w-banker { background: radial-gradient(circle at 35% 30%, #e85158, #9a1a21); }
+.bead.w-player { background: radial-gradient(circle at 35% 30%, #5d9cf2, #1d4fa3); }
+.bead.w-tie { background: radial-gradient(circle at 35% 30%, #34c47e, #0b6a3b); }
+.bead.natural::after { content: ''; position: absolute; right: -1px; top: -1px; width: 5px; height: 5px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.bead.empty { background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.bead.last { box-shadow: 0 0 0 2px var(--gold-2), inset 0 -2px 3px rgba(0,0,0,.35); }
+.bead.fresh { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+.bac-area .hud-history .stats { max-width: 260px; }
+.table-area.compact .bead-road { grid-template-rows: repeat(6, 11px); grid-auto-columns: 11px; gap: 2px; padding: 4px; }
+.table-area.compact .bead-road .bead { width: 11px; height: 11px; font-size: 0; }
+.table-area.compact .bead.natural::after { width: 3px; height: 3px; }
+
+/* the call at the end of a coup */
+.announce.bac.w-banker .ann-badge i { background: linear-gradient(135deg, #f0646b, #b3232b 50%, #6d0f14); }
+.announce.bac.w-player .ann-badge i { background: linear-gradient(135deg, #79b0ff, #2556b8 50%, #102a66); }
+.announce.bac.w-tie .ann-badge i { background: linear-gradient(135deg, #3fdc8e, #12804a 50%, #07422a); }
+.announce.bac.w-banker .ann-title { color: #ffa3a8; }
+.announce.bac.w-player .ann-title { color: #a9c8ff; }
+.announce.bac.w-tie .ann-title { color: #84e8b4; }
+.announce.bac .ann-meta { white-space: normal; max-width: 300px; line-height: 1.45; }
+.table-area.compact .announce.bac .ann-title { font-size: 20px; }
+.table-area.compact .announce.bac .ann-you { white-space: normal; }
+
+/* ------------------------------------------------------------------ baccarat: over the table */
+.bac-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.bac-overlay .seat-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.hand-total {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .25s; will-change: transform;
+}
+.hand-total.show { opacity: 1; }
+.hand-total > div {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 3px 0 12px; border-radius: 999px; white-space: nowrap;
+  background: rgba(10,8,7,.84); border: 1px solid; box-shadow: 0 8px 20px -6px rgba(0,0,0,.9);
+  transition: background .3s, color .3s, box-shadow .3s;
+}
+.hand-total span { font-size: 10.5px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.hand-total b {
+  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+  font-family: var(--serif); font-weight: 800; font-size: 19px; line-height: 1; color: #fff;
+  font-variant-numeric: lining-nums tabular-nums; background: rgba(255,255,255,.1);
+}
+.hand-total.w-player { color: #a9c8ff; }
+.hand-total.w-banker { color: #ffa3a8; }
+.hand-total.w-player > div { border-color: rgba(120,170,255,.55); }
+.hand-total.w-banker > div { border-color: rgba(255,110,118,.55); }
+.hand-total.pop b { animation: totalPop .45s cubic-bezier(.2,1.6,.4,1); }
+.hand-total.won > div { background: linear-gradient(180deg, #fff3c4, #d8b45a); color: #2a1a04; border-color: #fff3c4; box-shadow: 0 0 24px rgba(243,221,155,.7), 0 8px 20px -6px rgba(0,0,0,.9); }
+.hand-total.won b { color: #2a1a04; background: rgba(42,26,4,.12); }
+@keyframes totalPop { from { transform: scale(1.5); } }
+.table-area.compact .hand-total > div { height: 26px; gap: 6px; padding: 0 2px 0 9px; }
+.table-area.compact .hand-total span { font-size: 9px; letter-spacing: .14em; }
+.table-area.compact .hand-total b { height: 22px; min-width: 22px; font-size: 16px; }
+#bacFloats .float { z-index: 3; }

@@ -199,8 +199,8 @@ export function baccaratFelt(c, { a, r, places }) {
   label(g, 'BANKER', cx - m(0.24), cy - m(0.33), `700 ${m(0.05)}px ${SERIF}`, BANKER, m(0.01));
   roundBox(g, cx + m(0.24), cy - m(0.33), m(0.38), m(0.19), m(0.03), GOLD, 'rgba(20, 30, 60, .14)');
   label(g, 'PLAYER', cx + m(0.24), cy - m(0.33), `700 ${m(0.05)}px ${SERIF}`, PLAYER, m(0.01));
-  label(g, 'BACCARAT', cx, cy - m(0.1), `700 ${m(0.085)}px ${SERIF}`, GOLD, m(0.02));
-  label(g, 'Tie pays 8 to 1  ·  Banker pays 19 to 20  ·  Player pays 1 to 1', cx, cy - m(0.0), `500 ${m(0.028)}px ${SANS}`, GOLD_SOFT);
+  label(g, 'BACCARAT', cx, cy - m(0.06), `700 ${m(0.085)}px ${SERIF}`, GOLD, m(0.02));
+  label(g, 'Tie pays 8 to 1  ·  Banker pays 19 to 20  ·  Player pays 1 to 1', cx, cy + m(0.035), `500 ${m(0.028)}px ${SANS}`, GOLD_SOFT);
 }
 
 // ------------------------------------------------------------------ cards

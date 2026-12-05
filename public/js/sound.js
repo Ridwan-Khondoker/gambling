@@ -446,6 +446,27 @@ export const sound = {
     osc(b, t + 0.2, 262, 0.45, { type: 'triangle', gain: 0.05 });
   },
 
+  /** A card drawn from the shoe and slid across the felt: a soft papery hiss that settles. */
+  cardSlide(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.1);
+    burst(b, t, 0.2, { buffer: pink, type: 'bandpass', freq: 2600, q: 0.8, gain: 0.11, attack: 0.025, sweep: 1500 });
+    burst(b, t + 0.015, 0.09, { type: 'highpass', freq: 5200, q: 0.7, gain: 0.035, attack: 0.02 });
+    // it comes to rest
+    burst(b, t + 0.2, 0.03, { type: 'bandpass', freq: 1300, q: 1.4, gain: 0.07 });
+  },
+
+  /** A card turned face up: a quick flick of the edge and a light slap on the cloth. */
+  cardFlip(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.12);
+    burst(b, t, 0.05, { type: 'bandpass', freq: 3800, q: 1.1, gain: 0.07, attack: 0.008, sweep: 2400 });
+    burst(b, t + 0.16, 0.045, { buffer: pink, type: 'lowpass', freq: 1700, q: 0.7, gain: 0.2 });
+    burst(b, t + 0.165, 0.014, { type: 'bandpass', freq: 3200, q: 1.5, gain: 0.05 });
+  },
+
   /** Chat / request notification. */
   ping() {
     if (!live()) return;

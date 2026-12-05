@@ -135,7 +135,7 @@ io.on('connection', (socket) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       if (!allow()) return reply({ ok: false, error: 'Slow down a little.' });
       const room = current();
-      if (needsRoom && !room) return reply({ ok: false, error: 'You are not at a table.', gone: true });
+      if (needsRoom && !room) return reply({ ok: false, error: 'You are not in a room.', gone: true });
       try {
         const out = handler(payload && typeof payload === 'object' ? payload : {}, room, socket.data.playerId);
         reply({ ok: true, ...(out ?? {}) });
@@ -165,7 +165,7 @@ io.on('connection', (socket) => {
     'room:join',
     ({ code, name, token }) => {
       const r = rooms.get(String(code ?? '').toUpperCase().trim());
-      if (!r) throw new GameError('That table does not exist (it may have closed).');
+      if (!r) throw new GameError('That room does not exist (it may have closed).');
       const existing = r.findByToken(token);
       if (existing && socket.data.roomCode === r.code && socket.data.playerId === existing.id) {
         return { code: r.code, playerId: existing.id, token: existing.token, state: r.snapshot(), chat: r.chat };
@@ -185,6 +185,13 @@ io.on('connection', (socket) => {
   on('bet:clear', (_, room, me) => room.clearBets(me));
   on('bet:rebet', (_, room, me) => room.rebet(me));
   on('bet:double', (_, room, me) => room.doubleBets(me));
+  on('table:sit', ({ table }, room, me) => room.sit(me, table ?? null));
+  on('bac:place', ({ key, amount }, room, me) => room.baccarat.placeBet(me, key, amount));
+  on('bac:undo', (_, room, me) => room.baccarat.undoBet(me));
+  on('bac:remove', ({ key }, room, me) => room.baccarat.removeSpot(me, key));
+  on('bac:clear', (_, room, me) => room.baccarat.clearBets(me));
+  on('bac:rebet', (_, room, me) => room.baccarat.rebet(me));
+  on('bac:double', (_, room, me) => room.baccarat.doubleBets(me));
   on('chips:request', ({ amount }, room, me) => room.requestChips(me, amount));
   on('chat:send', ({ text }, room, me) => room.sendChat(me, text));
 
@@ -211,5 +218,5 @@ io.on('connection', (socket) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Roulette table open on http://localhost:${PORT}`);
+  console.log(`The Back Room is open on http://localhost:${PORT}`);
 });

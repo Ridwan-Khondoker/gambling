@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
 import { BETS, betReturn, colorOf, formatChips } from '../public/js/bets.js';
+import { GameError, fail } from './errors.js';
+import { BaccaratTable, SEATS as BAC_SEATS } from './baccarat.js';
+
+export { GameError };
 
 export const MAX_PLAYERS = 12;
 export const MAX_NAME = 16;
@@ -31,10 +35,11 @@ export const TIMINGS = {
 
 export const BET_TIME_RANGE = { min: 5, max: 120 };
 
-export class GameError extends Error {}
-
-const fail = (msg) => {
-  throw new GameError(msg);
+// The tables a player can sit at. Everyone starts on the casino floor (at: null).
+// Seats fill from the middle of the table outward.
+export const TABLES = {
+  roulette: { seats: 5, limited: false, order: [2, 1, 3, 0, 4] }, // more can play than there are stools
+  baccarat: { seats: BAC_SEATS, limited: true, order: [3, 2, 4, 1, 5, 0, 6] },
 };
 
 const randomToken = () => crypto.randomBytes(18).toString('base64url');
@@ -65,6 +70,7 @@ export class Room {
    * @param {(type: string, payload: any) => void} [opts.onEvent]  one-off events (spin, results, chat)
    * @param {() => number} [opts.random]  returns integer 0..36 for the winning number
    * @param {object} [opts.timings]
+   * @param {object} [opts.baccarat]  { timings, cards } for the baccarat table
    */
   constructor(code, opts = {}) {
     this.code = code;
@@ -95,13 +101,14 @@ export class Room {
 
     this.timer = null;
     this.hostGraceTimer = null;
+    this.baccarat = new BaccaratTable(this, opts.baccarat);
   }
 
   // ---------------------------------------------------------------- players
 
   addPlayer(rawName) {
-    if (this.settings.locked && this.players.size > 0) fail('This table is locked by the host.');
-    if (this.players.size >= MAX_PLAYERS) fail(`Table is full (${MAX_PLAYERS} players max).`);
+    if (this.settings.locked && this.players.size > 0) fail('This room is locked by the host.');
+    if (this.players.size >= MAX_PLAYERS) fail(`This room is full (${MAX_PLAYERS} players max).`);
     let name = cleanName(rawName);
     const taken = new Set([...this.players.values()].map((p) => p.name.toLowerCase()));
     if (taken.has(name.toLowerCase())) {
@@ -120,12 +127,14 @@ export class Room {
       online: true,
       sockets: 0,
       lastBets: [],
+      at: null, // which table: null (the floor), 'roulette' or 'baccarat'
+      seat: null,
       joinedAt: Date.now(),
       stats: { net: 0, biggestWin: 0, spins: 0, wins: 0, received: this.settings.startingChips },
     };
     this.players.set(player.id, player);
     if (!this.hostId) this.hostId = player.id;
-    this.addLog(`${name} joined the table${player.chips ? ` with ${formatChips(player.chips)} chips` : ''}.`);
+    this.addLog(`${name} joined the room${player.chips ? ` with ${formatChips(player.chips)} chips` : ''}.`);
     this.touch();
     return player;
   }
@@ -145,6 +154,7 @@ export class Room {
     if (playerId === this.hostId) this.clearHostGrace();
     if (wasOffline) this.addLog(`${p.name} is back.`);
     if (this.paused) this.startBetting();
+    if (p.at === 'baccarat') this.baccarat.wake();
     this.touch();
   }
 
@@ -156,11 +166,12 @@ export class Room {
       p.online = false;
       if (playerId === this.hostId) this.startHostGrace();
       if (!this.anyoneOnline) this.pause();
+      if (!this.anyoneAt('baccarat')) this.baccarat.pause();
     }
     this.touch();
   }
 
-  removePlayer(playerId, reason = 'left the table') {
+  removePlayer(playerId, reason = 'left the room') {
     const p = this.players.get(playerId);
     if (!p) return;
     // Refund anything still on the felt (only possible while betting).
@@ -168,12 +179,66 @@ export class Room {
       for (const b of this.bets) if (b.playerId === playerId) p.chips += b.amount;
       this.bets = this.bets.filter((b) => b.playerId !== playerId);
     }
+    this.baccarat.refund(playerId);
+    this.baccarat.lastBets.delete(playerId);
     this.players.delete(playerId);
     this.requests = this.requests.filter((r) => r.playerId !== playerId);
     this.addLog(`${p.name} ${reason}.`);
     if (this.hostId === playerId) this.reassignHost();
     if (!this.anyoneOnline) this.pause();
+    if (!this.anyoneAt('baccarat')) this.baccarat.pause();
     this.touch();
+  }
+
+  /** Online players sitting at `table`. */
+  anyoneAt(table) {
+    for (const p of this.players.values()) if (p.online && p.at === table) return true;
+    return false;
+  }
+
+  /**
+   * Move a player to a table (or back to the floor with null). Bets still open at the table
+   * they leave come back to them; bets already in play there settle as usual.
+   */
+  sit(playerId, rawTable) {
+    const p = this.requirePlayer(playerId);
+    const table = Object.hasOwn(TABLES, rawTable) ? rawTable : null;
+    if (rawTable != null && !table) fail('That table is not open yet.');
+    if (p.at === table) return { at: p.at, seat: p.seat };
+    let seat = null;
+    if (table) {
+      seat = this.freeSeat(table);
+      if (seat === null && TABLES[table].limited) {
+        // Someone who wandered off keeps their stool only until it's needed.
+        const away = [...this.players.values()].find((o) => o.at === table && !o.online);
+        if (away) {
+          this.baccarat.refund(away.id);
+          seat = away.seat;
+          away.at = null;
+          away.seat = null;
+        }
+      }
+      if (seat === null && TABLES[table].limited) fail(`The ${table} table is full (${TABLES[table].seats} seats).`);
+    }
+    const from = p.at;
+    if (from === 'baccarat') this.baccarat.refund(playerId);
+    else if (this.phase === 'betting') {
+      // From roulette (or the floor): hand back roulette chips still on the felt.
+      for (const b of this.bets) if (b.playerId === playerId) p.chips += b.amount;
+      this.bets = this.bets.filter((b) => b.playerId !== playerId);
+    }
+    p.at = table;
+    p.seat = seat;
+    if (table === 'baccarat' && p.online) this.baccarat.wake();
+    if (from === 'baccarat' && !this.anyoneAt('baccarat')) this.baccarat.pause();
+    this.touch();
+    return { at: p.at, seat: p.seat };
+  }
+
+  freeSeat(table) {
+    const taken = new Set();
+    for (const o of this.players.values()) if (o.at === table && o.seat !== null) taken.add(o.seat);
+    return TABLES[table].order.find((i) => !taken.has(i)) ?? null;
   }
 
   reassignHost() {
@@ -215,7 +280,7 @@ export class Room {
 
   requirePlayer(playerId) {
     const p = this.players.get(playerId);
-    if (!p) fail('You are not at this table.');
+    if (!p) fail('You are not in this room.');
     return p;
   }
 
@@ -225,6 +290,7 @@ export class Room {
 
   placeBet(playerId, key, rawAmount) {
     const p = this.requirePlayer(playerId);
+    if (p.at && p.at !== 'roulette') fail('Take a seat at the roulette table first.');
     this.requireBetting();
     if (!BETS.has(key)) fail('Unknown bet.');
     const amount = toInt(rawAmount, { min: 1, max: MAX_CHIPS });
@@ -290,6 +356,7 @@ export class Room {
 
   rebet(playerId) {
     const p = this.requirePlayer(playerId);
+    if (p.at && p.at !== 'roulette') fail('Take a seat at the roulette table first.');
     this.requireBetting();
     if (!p.lastBets.length) fail('Nothing to repeat yet.');
     this.placeMany(p, p.lastBets);
@@ -297,6 +364,7 @@ export class Room {
 
   doubleBets(playerId) {
     const p = this.requirePlayer(playerId);
+    if (p.at && p.at !== 'roulette') fail('Take a seat at the roulette table first.');
     this.requireBetting();
     const current = this.playerBets(playerId);
     if (!current.length) fail('Place a bet first.');
@@ -432,7 +500,7 @@ export class Room {
     this.lastRound.paid = true;
 
     const winners = payouts.filter((x) => x.net > 0);
-    const headline = `Round ${round}: ${number} ${color}`;
+    const headline = `Roulette round ${round}: ${number} ${color}`;
     this.addLog(
       winners.length
         ? `${headline} — ${winners.map((w) => `${w.name} +${formatChips(w.net)}`).join(', ')}`
@@ -519,7 +587,7 @@ export class Room {
     const changed = Object.keys(s).filter((k) => s[k] !== this.settings[k]);
     this.settings = s;
     // A new betting window length applies from the next round.
-    if (changed.length) this.addLog('Host updated the table rules.');
+    if (changed.length) this.addLog('Host updated the house rules.');
     this.touch();
   }
 
@@ -531,6 +599,7 @@ export class Room {
       if (p) p.chips += b.amount;
     }
     this.bets = [];
+    this.baccarat.resetBets();
     for (const p of this.players.values()) {
       p.chips = this.settings.startingChips;
       p.stats = { net: 0, biggestWin: 0, spins: 0, wins: 0, received: this.settings.startingChips };
@@ -590,11 +659,14 @@ export class Room {
   destroy() {
     clearTimeout(this.timer);
     this.clearHostGrace();
+    this.baccarat.destroy();
   }
 
   snapshot() {
     const betTotals = new Map();
     for (const b of this.bets) betTotals.set(b.playerId, (betTotals.get(b.playerId) ?? 0) + b.amount);
+    const bacTotals = new Map();
+    for (const b of this.baccarat.bets) bacTotals.set(b.playerId, (bacTotals.get(b.playerId) ?? 0) + b.amount);
     return {
       code: this.code,
       serverNow: Date.now(),
@@ -614,6 +686,9 @@ export class Room {
           chips: p.chips,
           online: p.online,
           onTable: betTotals.get(p.id) ?? 0,
+          onBac: bacTotals.get(p.id) ?? 0,
+          at: p.at,
+          seat: p.seat,
           hasLastBets: p.lastBets.length > 0,
           stats: p.stats,
         })),
@@ -623,6 +698,7 @@ export class Room {
       history: this.history.slice(0, 60),
       log: this.log.slice(0, 40),
       requests: this.requests,
+      baccarat: this.baccarat.snapshot(),
     };
   }
 }

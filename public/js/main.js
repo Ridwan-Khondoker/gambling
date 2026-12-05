@@ -2,6 +2,8 @@ import { WHEEL_ORDER, colorOf, formatChips, shortChips } from './bets.js';
 import { DENOMS, chipSVG } from './chips.js';
 import { Table3D, LAND_FRAC, renderChipImages } from './table3d.js';
 import { sound } from './sound.js';
+import { Floor, TABLES } from './floor.js';
+import { BaccaratView } from './baccarat-ui.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -50,7 +52,14 @@ const app = {
   lastTickSecond: null,
   revealedRound: null,
   currentSpin: null,
+  view: 'floor', // 'floor' | 'roulette' | 'baccarat'
+  choosing: false, // on the way to or from a table
 };
+
+// The roulette table keeps running while you're elsewhere in the room; it is only heard while you're at it.
+const rsound = new Proxy(sound, {
+  get: (target, key) => (typeof target[key] === 'function' ? (...args) => (app.view === 'roulette' ? target[key](...args) : undefined) : target[key]),
+});
 
 const el = {
   landing: $('#landing'),
@@ -80,6 +89,8 @@ const el = {
   layout: $('.layout'),
   panelBadge: $('#panelBadge'),
   chatBadge: $('#chatBadge'),
+  wallet: $('#wallet'),
+  bacTray: $('#bacTray'),
 };
 
 const COARSE = matchMedia('(pointer: coarse)').matches;
@@ -94,7 +105,7 @@ const table = createTable();
 function createTable() {
   try {
     return new Table3D(stage, {
-      sound,
+      sound: rsound,
       onPlace: placeBet,
       onRemove: removeSpot,
       onHover: showHover,
@@ -120,7 +131,7 @@ Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 2500))]).t
   const faces = renderChipImages(128);
   if (!faces.size) return;
   chipFaces = faces;
-  for (const btn of el.chipTray.children) btn.innerHTML = chipFace(Number(btn.dataset.value), 54);
+  for (const tray of [el.chipTray, el.bacTray]) for (const btn of tray.children) btn.innerHTML = chipFace(Number(btn.dataset.value), 54);
 });
 
 // ------------------------------------------------------------------ networking
@@ -133,7 +144,7 @@ function call(event, payload = {}) {
       }
       if (!res?.ok) {
         if (res?.error) toast(res.error, 'err');
-        if (res?.gone && app.code) backToLanding('You are no longer at that table.');
+        if (res?.gone && app.code) backToLanding('You are no longer in that room.');
       }
       resolve(res ?? { ok: false });
     });
@@ -146,7 +157,7 @@ app.socket.on('connect', async () => {
     app.socket.emit('room:join', { code: app.code, token: tokens.get(app.code) }, resolve),
   );
   if (res?.ok) enterRoom(res);
-  else backToLanding(res?.error ?? 'That table has closed.');
+  else backToLanding(res?.error ?? 'That room has closed.');
 });
 
 app.socket.on('disconnect', () => {
@@ -174,7 +185,7 @@ app.socket.on('request', ({ playerId, name, amount }) => {
   });
   bumpPanelBadge();
 });
-app.socket.on('kicked', () => backToLanding('The host removed you from the table.'));
+app.socket.on('kicked', () => backToLanding('The host removed you from the room.'));
 
 // ------------------------------------------------------------------ landing
 function initLanding() {
@@ -189,7 +200,7 @@ function initLanding() {
       return;
     }
     app.preferJoin = true;
-    $('#createBtn').textContent = 'Open a new table instead';
+    $('#createBtn').textContent = 'Open a new room instead';
     $('#createBtn').classList.replace('btn-gold', 'btn-ghost');
     $('#joinBtn').classList.replace('btn-ghost', 'btn-gold');
     (el.nameInput.value ? $('#joinBtn') : el.nameInput).focus();
@@ -235,7 +246,7 @@ $('#landingForm').addEventListener('submit', async (e) => {
   if (!name) return;
   const res = await new Promise((resolve) => app.socket.emit('room:create', { name }, resolve));
   if (res?.ok) enterRoom(res);
-  else el.landingError.textContent = res?.error ?? 'Could not open a table.';
+  else el.landingError.textContent = res?.error ?? 'Could not open a room.';
 });
 
 // Enter in an input fires a synthetic click (detail 0) on the submit button; a real click has detail >= 1.
@@ -250,7 +261,7 @@ el.codeInput.addEventListener('input', () => {
 async function join(rawCode) {
   const code = String(rawCode ?? '').trim().toUpperCase();
   if (code.length !== 5) {
-    el.landingError.textContent = 'Table codes are 5 characters.';
+    el.landingError.textContent = 'Room codes are 5 characters.';
     el.codeInput.focus();
     return;
   }
@@ -260,7 +271,7 @@ async function join(rawCode) {
   const res = await new Promise((resolve) => app.socket.emit('room:join', { code, name, token }, resolve));
   if (res?.ok) return enterRoom(res);
   if (token) tokens.drop(code);
-  el.landingError.textContent = res?.error ?? 'Could not join that table.';
+  el.landingError.textContent = res?.error ?? 'Could not join that room.';
   el.landing.classList.remove('hidden');
   el.game.classList.add('hidden');
 }
@@ -276,7 +287,7 @@ function enterRoom(res) {
   el.landing.classList.add('hidden');
   el.game.classList.remove('hidden');
   el.roomCode.textContent = res.code;
-  document.title = `Table ${res.code} · The Back Room`;
+  document.title = `Room ${res.code} · The Back Room`;
   if (first) {
     app.state = null;
     app.lastSpinKey = null;
@@ -285,6 +296,11 @@ function enterRoom(res) {
     for (const m of res.chat ?? []) addChat(m, false);
   }
   applyState(res.state);
+  // Back where you were sitting (after a reload, say), or on the floor.
+  if (first) {
+    const at = meP()?.at;
+    setView(at === 'roulette' || at === 'baccarat' ? at : 'floor');
+  }
   requestAnimationFrame(() => table.resize());
 }
 
@@ -297,8 +313,13 @@ function backToLanding(message) {
   const url = new URL(location.href);
   url.searchParams.delete('table');
   history.replaceState(null, '', url);
-  document.title = 'The Back Room · Roulette';
+  document.title = 'The Back Room · Casino';
   closeDialogs();
+  app.choosing = false;
+  app.view = 'floor';
+  document.body.dataset.view = 'floor';
+  floor?.hide();
+  bacView?.hide();
   el.game.classList.add('hidden');
   el.landing.classList.remove('hidden');
   el.landingError.textContent = message ?? '';
@@ -314,7 +335,12 @@ function applyState(state) {
   app.state = state;
   app.clockOffset = state.serverNow - Date.now();
   app.players = new Map(state.players.map((p) => [p.id, p]));
-  if (!app.players.has(app.me)) return backToLanding('You are no longer at that table.');
+  if (!app.players.has(app.me)) return backToLanding('You are no longer in that room.');
+  // Lost your seat while you were away (someone needed it): back to the floor.
+  if (app.view !== 'floor' && !app.choosing && meP().at !== app.view) {
+    toast('Your seat was given up while you were away.', 'err');
+    setView('floor', { from: app.view });
+  }
 
   document.body.classList.toggle('is-host', isHost());
   $$('.host-only').forEach((n) => n.classList.toggle('hidden', !isHost()));
@@ -371,6 +397,8 @@ function applyState(state) {
   renderHistory(prev);
   renderLog();
   updatePhase();
+  floor?.update(state);
+  bacView?.update(state, prev);
   if (app.dialogPlayer) fillPlayerDialog();
 }
 
@@ -378,6 +406,7 @@ function renderMoney(prev) {
   const me = meP();
   const before = prev?.players.find((p) => p.id === app.me);
   setMoney(el.balance, me.chips, before?.chips);
+  setMoney(el.wallet, me.chips, before?.chips);
   // Once the bets are settled, keep showing what this round was played for until the next one opens.
   const lr = app.state.lastRound;
   const settled = (app.state.phase === 'results' || app.state.phase === 'payout') && lr?.round === app.state.round;
@@ -395,23 +424,36 @@ function setMoney(node, value, before, animate = true) {
   node.classList.add(value > before ? 'bump' : 'down');
 }
 
+/** The chip trays (one in each table's dock): the same chip is picked in both. */
 function renderTray() {
   const chips = meP().chips;
-  if (!el.chipTray.childElementCount) {
-    el.chipTray.innerHTML = DENOMS.map(
-      (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipFace(d.value, 54)}</button>`,
-    ).join('');
-    el.chipTray.addEventListener('click', (e) => {
-      const btn = e.target.closest('.tray-chip');
-      if (btn) selectChip(Number(btn.dataset.value));
-    });
+  for (const tray of [el.chipTray, el.bacTray]) {
+    if (!tray.childElementCount) {
+      tray.innerHTML = DENOMS.map(
+        (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipFace(d.value, 54)}</button>`,
+      ).join('');
+      tray.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tray-chip');
+        if (btn) selectChip(Number(btn.dataset.value));
+      });
+    }
+    for (const btn of tray.children) {
+      const v = Number(btn.dataset.value);
+      btn.classList.toggle('selected', v === app.chip);
+      btn.setAttribute('aria-checked', v === app.chip);
+      btn.classList.toggle('cant', v > chips);
+    }
   }
-  for (const btn of el.chipTray.children) {
-    const v = Number(btn.dataset.value);
-    btn.classList.toggle('selected', v === app.chip);
-    btn.setAttribute('aria-checked', v === app.chip);
-    btn.classList.toggle('cant', v > chips);
-  }
+}
+
+/** The chip to bet with: the one picked, or the biggest you can still afford. */
+function affordable(chips) {
+  if (app.chip <= chips) return app.chip;
+  return [...DENOMS].reverse().find((d) => d.value <= chips)?.value ?? null;
+}
+
+function outOfChips() {
+  toast(isHost() ? "You're out of chips — give yourself some from the Players list." : "You're out of chips — ask the host for more.", 'err');
 }
 
 function selectChip(value) {
@@ -439,7 +481,9 @@ function renderPlayers() {
       const isMe = p.id === app.me;
       const net = p.stats.net;
       const netHtml = p.stats.spins ? `<span class="${net >= 0 ? 'up' : 'downv'}">${net >= 0 ? '+' : ''}${shortChips(net)}</span>` : '<span>new</span>';
-      return `<li class="player ${isMe ? 'me' : ''} ${p.online ? 'online' : 'offline'} ${host ? 'clickable' : ''}" data-id="${p.id}" ${host ? 'tabindex="0" title="Manage chips"' : ''}>
+      const where = p.at ? `At ${TABLES[p.at]?.name.toLowerCase() ?? p.at}` : 'On the floor';
+      const riding = p.onTable + p.onBac;
+      return `<li class="player ${isMe ? 'me' : ''} ${p.online ? 'online' : 'offline'} ${host ? 'clickable' : ''}" data-id="${p.id}" data-at="${p.at ?? ''}" ${host ? 'tabindex="0" title="Manage chips"' : ''}>
         <div class="avatar" style="background:${p.color}">${esc(p.name[0].toUpperCase())}</div>
         <div>
           <div class="pname">
@@ -447,7 +491,7 @@ function renderPlayers() {
             ${p.id === app.state.hostId ? '<i class="crown" title="Host">♛</i>' : ''}
             ${isMe ? '<i class="tag you">YOU</i>' : ''}
           </div>
-          <div class="psub">${netHtml}${p.onTable ? `<span>betting ${shortChips(p.onTable)}</span>` : ''}</div>
+          <div class="psub">${netHtml}<span class="where">${where}</span>${riding ? `<span>betting ${shortChips(riding)}</span>` : ''}</div>
         </div>
         <div class="pchips">${formatChips(p.chips)}<small>chips</small></div>
       </li>`;
@@ -459,6 +503,13 @@ el.players.addEventListener('click', (e) => {
   const row = e.target.closest('.player');
   if (row && isHost()) openPlayerDialog(row.dataset.id);
 });
+// On the floor, pointing at someone in the list lights up the table they're at.
+el.players.addEventListener('pointerover', (e) => {
+  if (app.view !== 'floor' || e.pointerType !== 'mouse') return;
+  const at = e.target.closest('.player')?.dataset.at;
+  floor?.point(at || null);
+});
+el.players.addEventListener('pointerleave', () => app.view === 'floor' && floor?.point(null));
 el.players.addEventListener('keydown', (e) => {
   const row = e.target.closest('.player');
   if (row && isHost() && (e.key === 'Enter' || e.key === ' ')) {
@@ -553,7 +604,7 @@ function updatePhase() {
   }
   const urgent = betting && secs !== null && secs > 0 && secs <= 5;
   if (urgent && secs !== app.lastTickSecond) {
-    sound.countdown(secs);
+    rsound.countdown(secs);
     el.clockNum.classList.remove('tick');
     void el.clockNum.offsetWidth;
     el.clockNum.classList.add('tick');
@@ -577,7 +628,11 @@ function updatePhase() {
     if (kicker.textContent !== k) kicker.textContent = k;
   }
 }
-setInterval(updatePhase, 200);
+setInterval(() => {
+  updatePhase();
+  floor?.tick();
+  bacView?.tick();
+}, 200);
 
 // ------------------------------------------------------------------ camera
 // The 3D table has two shots: the betting layout, framed from the player's
@@ -732,7 +787,7 @@ function revealNumber(roundNo, n, withSound) {
   void el.announce.offsetWidth; // restart the pop-in
   el.announce.classList.add('show');
   updatePhase();
-  if (withSound) sound.reveal();
+  if (withSound) rsound.reveal();
 }
 
 /** Back on the felt: marker on the number, and what it meant for you. */
@@ -758,7 +813,7 @@ function announceDetails(round, live) {
   $('.ann-you', el.announce).innerHTML = you + othersHtml;
   el.announce.classList.add('full');
   // Losing chips are swept a moment after the marker goes down.
-  if (live && mine && mine.net < 0) setTimeout(() => sound.lose(), 1300);
+  if (live && mine && mine.net < 0) setTimeout(() => rsound.lose(), 1300);
 }
 
 /** Payout phase: winnings slide onto the felt next to each winning bet. */
@@ -772,7 +827,7 @@ function payWinners(round) {
   const big = mine.net >= mine.wagered * 8;
   for (const [key, amt] of byKey) table.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
   if (mine.net > 0) {
-    sound.win(big);
+    rsound.win(big);
     table.celebrate(big);
   }
 }
@@ -797,17 +852,8 @@ function stowChips(on) {
 function placeBet(key) {
   const s = app.state;
   if (!s || s.phase !== 'betting') return;
-  const me = meP();
-  let amount = app.chip;
-  if (amount > me.chips) {
-    // Fall back to the biggest chip we can afford.
-    const fit = [...DENOMS].reverse().find((d) => d.value <= me.chips);
-    if (!fit) {
-      toast(isHost() ? "You're out of chips — give yourself some from the Players list." : "You're out of chips — ask the host for more.", 'err');
-      return;
-    }
-    amount = fit.value;
-  }
+  const amount = affordable(meP().chips);
+  if (!amount) return outOfChips();
   call('bet:place', { key, amount });
 }
 
@@ -843,7 +889,7 @@ $('#inviteBtn').addEventListener('click', async () => {
   const link = `${location.origin}/?table=${app.code}`;
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      await navigator.share({ title: 'Pull up a chair', text: `Join my roulette table (${app.code})`, url: link });
+      await navigator.share({ title: 'Pull up a chair', text: `Join me in The Back Room (room ${app.code})`, url: link });
       return;
     }
     await navigator.clipboard.writeText(link);
@@ -869,8 +915,9 @@ $('#rulesBtn').addEventListener('click', () => $('#rulesDialog').showModal());
 
 $('#leaveBtn').addEventListener('click', async () => {
   const me = meP();
-  const warn = me?.onTable && app.state.phase !== 'betting' ? ' Chips riding on this spin will be lost.' : '';
-  if (!confirm(`Leave the table? Your chips stay with the table only while you're seated.${warn}`)) return;
+  const riding = (me?.onTable && app.state.phase !== 'betting') || (me?.onBac && app.state.baccarat.phase !== 'betting');
+  const warn = riding ? ' Chips riding on a spin or a coup will be lost.' : '';
+  if (!confirm(`Leave the room? Your chips stay with the room only while you're in it.${warn}`)) return;
   await call('room:leave');
   backToLanding('');
 });
@@ -1046,7 +1093,7 @@ sf.addEventListener('submit', async (e) => {
   const res = await new Promise((resolve) => app.socket.emit('host:settings', { settings }, resolve));
   if (res?.ok) {
     sd.close();
-    toast('Table rules updated.', 'good');
+    toast('House rules updated.', 'good');
   } else {
     $('#settingsError').textContent = res?.error ?? 'Could not save.';
   }
@@ -1130,9 +1177,120 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea, select, dialog[open]') || document.querySelector('dialog[open]')) return;
   const k = e.key.toLowerCase();
   if (/^[1-8]$/.test(k)) selectChip(DENOMS[Number(k) - 1].value);
-  else if (k === 'z') $('#undoBtn').click();
-  else if (k === 'r') $('#rebetBtn').click();
-  else if (k === 'd') $('#doubleBtn').click();
+  if (app.view === 'floor') return;
+  const bac = app.view === 'baccarat';
+  if (k === 'z') $(bac ? '#bacUndo' : '#undoBtn').click();
+  else if (k === 'r') $(bac ? '#bacRebet' : '#rebetBtn').click();
+  else if (k === 'd') $(bac ? '#bacDouble' : '#doubleBtn').click();
 });
+
+// ------------------------------------------------------------------ the casino floor and the tables
+const floorStage = $('#floorStage');
+const bacStage = $('#bacStage');
+let floor = null;
+let bacView = null;
+
+function ensureFloor() {
+  floor ??= new Floor({
+    stage: floorStage,
+    onChoose: chooseTable,
+    me: () => app.me,
+    state: () => app.state,
+    clockOffset: () => app.clockOffset,
+    panelInset,
+  });
+  return floor;
+}
+
+function ensureBaccarat() {
+  bacView ??= new BaccaratView({
+    stage: bacStage,
+    call,
+    toast,
+    sound,
+    me: () => app.me,
+    players: () => app.players,
+    state: () => app.state,
+    clockOffset: () => app.clockOffset,
+    panelInset,
+    affordable,
+    outOfChips,
+  });
+  return bacView;
+}
+
+/** Show the floor or a table. `from` = the table you're leaving, so the floor camera pulls back from it. */
+function setView(view, { from = null } = {}) {
+  const before = document.body.dataset.view;
+  app.view = view;
+  document.body.dataset.view = view;
+  if (view === 'floor') {
+    ensureFloor();
+    if (app.state) floor.update(app.state);
+    floor.show(from);
+  } else {
+    floor?.hide();
+  }
+  if (view === 'baccarat') ensureBaccarat().show();
+  else bacView?.hide();
+  if (view === 'roulette') {
+    requestAnimationFrame(() => {
+      table.resize();
+      fitStage();
+    });
+  }
+  const el2 = { floor: floorStage, roulette: stage, baccarat: bacStage }[view];
+  if (before && before !== view && view !== 'floor') {
+    el2.classList.remove('enter');
+    void el2.offsetWidth;
+    el2.classList.add('enter');
+  }
+  if (app.code) document.title = `${view === 'floor' ? 'Room' : TABLES[view].name} ${app.code} · The Back Room`;
+}
+
+/** Sit down at a table: the camera flies in to it, then you're in your seat. */
+async function chooseTable(id) {
+  const t = TABLES[id];
+  if (!t || app.choosing || app.view !== 'floor') return;
+  if (t.soon) return toast(`${t.name}: ${t.soon.toLowerCase()}.`);
+  app.choosing = true;
+  try {
+    if (meP()?.at !== id) {
+      const res = await call('table:sit', { table: id });
+      if (!res.ok) return;
+    }
+    sound.chip(true);
+    await floor.flyIn(id);
+    setView(id);
+  } finally {
+    app.choosing = false;
+  }
+}
+
+/** Get up from the table and go back out to the floor. */
+async function backToFloor() {
+  const from = app.view;
+  if (from === 'floor' || app.choosing) return;
+  const me = meP();
+  const s = app.state;
+  const open = from === 'roulette' ? me.onTable && s.phase === 'betting' : me.onBac && s.baccarat.phase === 'betting';
+  const riding = from === 'roulette' ? me.onTable && s.phase !== 'betting' : me.onBac && s.baccarat.phase !== 'betting';
+  app.choosing = true;
+  try {
+    const res = await call('table:sit', { table: null });
+    if (!res.ok) return;
+    setView('floor', { from });
+    if (open) toast('Your bets came back to you.', 'good');
+    else if (riding) toast('Your bets stay in play — anything they win goes to your chips.');
+  } finally {
+    app.choosing = false;
+  }
+}
+$('#floorBtn').addEventListener('click', backToFloor);
+
+// ?debug exposes the app to the console (and to automated checks).
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__casino = { app, table, call, get floor() { return floor; }, get bac() { return bacView; } };
+}
 
 initLanding();

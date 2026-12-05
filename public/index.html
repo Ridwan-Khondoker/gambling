@@ -4,22 +4,24 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0d0c" />
-  <title>The Back Room · Roulette</title>
-  <meta name="description" content="Private multiplayer roulette for friends. Play chips only — no real money." />
-  <meta property="og:title" content="The Back Room · Roulette" />
-  <meta property="og:description" content="Pull up a chair. Private roulette tables for friends." />
+  <title>The Back Room · Casino</title>
+  <meta name="description" content="A private casino for friends: multiplayer roulette and baccarat. Play chips only — no real money." />
+  <meta property="og:title" content="The Back Room" />
+  <meta property="og:description" content="Pull up a chair. A private casino for you and your friends: roulette and baccarat." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/lobby.css" />
+  <link rel="stylesheet" href="/css/baccarat.css" />
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
   </script>
   <link rel="modulepreload" href="/vendor/three/build/three.module.js" />
   <link rel="modulepreload" href="/vendor/three/build/three.core.js" />
 </head>
-<body>
+<body data-view="floor">
   <!-- Shared SVG definitions (flat chip shading, used until the 3D chip faces are ready) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
@@ -42,7 +44,7 @@
         </div>
         <p class="eyebrow">Members only</p>
         <h1>The Back Room</h1>
-        <p class="tagline">Private roulette for you and your crew.</p>
+        <p class="tagline">A private casino for you and your crew. Roulette and baccarat tonight.</p>
       </div>
 
       <form id="landingForm" class="landing-form" autocomplete="off">
@@ -50,10 +52,10 @@
           <span>Your name</span>
           <input id="nameInput" maxlength="16" placeholder="e.g. Lucky Lou" required />
         </label>
-        <button type="submit" id="createBtn" class="btn btn-gold btn-lg">Open a new table</button>
+        <button type="submit" id="createBtn" class="btn btn-gold btn-lg">Open a new room</button>
         <div class="divider"><span>or join a friend</span></div>
         <div class="join-row">
-          <input id="codeInput" maxlength="5" placeholder="TABLE CODE" aria-label="Table code" />
+          <input id="codeInput" maxlength="5" placeholder="ROOM CODE" aria-label="Room code" />
           <button type="button" id="joinBtn" class="btn btn-ghost">Join</button>
         </div>
         <p id="landingError" class="form-error" role="alert"></p>
@@ -63,32 +65,53 @@
   </main>
 
   <!-- ============ Game ============ -->
-  <div id="game" class="screen game hidden">
+  <div id="game" class="screen game casino hidden">
     <header class="topbar">
+      <button id="floorBtn" class="floor-btn" title="Back to the casino floor">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></svg>
+        <span>Casino floor</span>
+      </button>
       <div class="brand-small">The Back Room</div>
       <button id="inviteBtn" class="code-pill" title="Copy invite link">
-        <span class="code-label">Table</span>
+        <span class="code-label">Room</span>
         <b id="roomCode">·····</b>
         <span class="code-copy">Copy invite</span>
       </button>
+      <div class="wallet" title="Your chips, good at every table">
+        <i class="wallet-chip" aria-hidden="true"></i>
+        <b id="wallet">0</b>
+        <span>chips</span>
+      </div>
       <div class="top-actions">
         <button id="soundBtn" class="icon-btn" title="Sound"></button>
         <button id="rulesBtn" class="icon-btn" title="How to play">?</button>
-        <button id="settingsBtn" class="icon-btn host-only" title="Table settings">
+        <button id="settingsBtn" class="icon-btn host-only" title="House rules">
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1l.4 2.6h4l.4-2.6c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
         </button>
         <button id="panelBtn" class="icon-btn panel-toggle" title="Players & chat">
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M16 11a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 16 11zm-8 0A3 3 0 1 0 5 8a3 3 0 0 0 3 3zm0 2c-2.7 0-6 1.3-6 3.5V19h7v-2.5c0-1 .4-2 1.3-2.8A9 9 0 0 0 8 13zm8 0c-3 0-6 1.5-6 3.8V19h12v-2.2c0-2.3-3-3.8-6-3.8z"/></svg>
           <i id="panelBadge" class="badge hidden"></i>
         </button>
-        <button id="leaveBtn" class="icon-btn" title="Leave table">
+        <button id="leaveBtn" class="icon-btn" title="Leave the room">
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5zm6.6 4.4-1.4 1.4 2.2 2.2H9v2h8.4l-2.2 2.2 1.4 1.4L21.2 12z"/></svg>
         </button>
       </div>
     </header>
 
     <div class="layout">
-      <section class="table-area" id="stage">
+      <!-- The casino floor: the 3D room (lobby3d.js) with a plate over each table -->
+      <section class="table-area floor-area" id="floorStage">
+        <div class="floor-head">
+          <p class="eyebrow">Tonight in the back room</p>
+          <h2>Pick a table</h2>
+          <p class="floor-sub" id="floorSub"></p>
+        </div>
+        <div id="plates" class="plates" aria-live="polite"></div>
+        <div class="floor-hint" id="floorHint"></div>
+      </section>
+
+      <!-- Roulette -->
+      <section class="table-area roulette-area" id="stage">
         <!-- Heads-up display: stays put while the camera moves over the table -->
         <div class="hud" id="hud">
           <div class="hud-history">
@@ -123,6 +146,49 @@
               <button id="clearBtn" class="btn btn-ghost btn-sm">Clear</button>
               <button id="rebetBtn" class="btn btn-ghost btn-sm" title="Repeat last round (R)">Rebet</button>
               <button id="doubleBtn" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Baccarat: the 3D table (baccarat3d.js) is added here, under the HUD and the dock -->
+      <section class="table-area bac-area" id="bacStage">
+        <div class="hud" id="bacHud">
+          <div class="hud-history">
+            <div class="mini-title">Scoreboard</div>
+            <div id="bacRoad" class="bead-road"></div>
+            <div id="bacStats" class="stats"></div>
+          </div>
+          <div class="hud-center" id="bacPhase" aria-live="polite">
+            <div class="countdown">
+              <span id="bacPhaseText" class="cd-label">Place your bets</span>
+              <b id="bacClock" class="cd-num">25</b>
+              <span class="cd-bar"><i id="bacClockFill"></i></span>
+              <small id="bacPhaseSub" class="cd-sub">Coup 1</small>
+            </div>
+            <div id="bacAnnounce" class="announce bac" aria-live="assertive"></div>
+          </div>
+          <div class="hud-total">
+            <div class="tb-row"><span>Total bet</span><b id="bacOnTable">0</b></div>
+            <div class="tb-row tb-sub"><span>Balance</span><b id="bacBalance">0</b></div>
+          </div>
+          <div id="bacBand" class="band" aria-hidden="true"><span>No more bets</span></div>
+        </div>
+        <div class="bac-overlay" aria-hidden="true">
+          <div class="hand-total w-player" id="bacTotalPlayer"><div><span>Player</span><b>0</b></div></div>
+          <div class="hand-total w-banker" id="bacTotalBanker"><div><span>Banker</span><b>0</b></div></div>
+          <div id="bacTags"></div>
+          <div id="bacFloats"></div>
+        </div>
+        <div class="controls">
+          <div class="dock">
+            <div id="bacHint" class="hover-info"></div>
+            <div id="bacTray" class="chip-tray" role="radiogroup" aria-label="Chip value"></div>
+            <div class="actions">
+              <button id="bacUndo" class="btn btn-ghost btn-sm" title="Undo (Z)">Undo</button>
+              <button id="bacClear" class="btn btn-ghost btn-sm">Clear</button>
+              <button id="bacRebet" class="btn btn-ghost btn-sm" title="Repeat last coup (R)">Rebet</button>
+              <button id="bacDouble" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
             </div>
           </div>
         </div>
@@ -183,7 +249,7 @@
       </div>
       <div class="dialog-row">
         <button type="button" class="btn btn-ghost btn-sm" data-act="host">Make host</button>
-        <button type="button" class="btn btn-danger btn-sm" data-act="kick">Remove from table</button>
+        <button type="button" class="btn btn-danger btn-sm" data-act="kick">Remove from the room</button>
       </div>
     </form>
   </dialog>
@@ -191,7 +257,7 @@
   <dialog id="settingsDialog" class="dialog">
     <form method="dialog" class="dialog-inner" id="settingsForm">
       <header class="dialog-head">
-        <div><h2>Table rules</h2><p class="muted">Only the host can change these.</p></div>
+        <div><h2>House rules</h2><p class="muted">For every table in the room. Only the host can change these.</p></div>
         <button class="icon-btn close" value="cancel" aria-label="Close">✕</button>
       </header>
       <div class="settings-grid">
@@ -206,29 +272,29 @@
             <option value="45">45 seconds</option>
             <option value="60">60 seconds</option>
           </select>
-          <small>The clock never stops: when it hits zero the wheel spins, and a new window opens after the result. Applies from the next round.</small>
+          <small>The clock never stops: when it hits zero the wheel spins or the cards come out, and a new window opens after the result. Applies from the next round.</small>
         </label>
         <label class="field">
           <span>Starting chips for new players</span>
           <input name="startingChips" type="number" min="0" step="1" inputmode="numeric" />
         </label>
         <label class="field">
-          <span>Minimum bet per spot</span>
+          <span>Minimum bet per spot or box</span>
           <input name="minBet" type="number" min="1" step="1" inputmode="numeric" />
         </label>
         <label class="field">
-          <span>Maximum bet per spot <em>(0 = no limit)</em></span>
+          <span>Maximum bet per spot or box <em>(0 = no limit)</em></span>
           <input name="maxBet" type="number" min="0" step="1" inputmode="numeric" />
         </label>
         <label class="toggle">
           <input name="laPartage" type="checkbox" />
           <span class="switch"></span>
-          <span><b>La Partage</b><small>If zero hits, even-money bets (red/black, odd/even, high/low) get half back.</small></span>
+          <span><b>La Partage (roulette)</b><small>If zero hits, even-money bets (red/black, odd/even, high/low) get half back.</small></span>
         </label>
         <label class="toggle">
           <input name="locked" type="checkbox" />
           <span class="switch"></span>
-          <span><b>Lock table</b><small>Nobody new can join. Players who left can still come back.</small></span>
+          <span><b>Lock the room</b><small>Nobody new can join. Players who left can still come back.</small></span>
         </label>
       </div>
       <p id="settingsError" class="form-error"></p>
@@ -258,15 +324,16 @@
   <dialog id="rulesDialog" class="dialog">
     <div class="dialog-inner">
       <header class="dialog-head">
-        <div><h2>How to play</h2><p class="muted">European roulette · single zero · 37 pockets</p></div>
+        <div><h2>How to play</h2><p class="muted">One room code, one set of chips, good at every table. Sit at one table at a time.</p></div>
         <form method="dialog"><button class="icon-btn close" aria-label="Close">✕</button></form>
       </header>
+      <section class="rules-part" data-rules="roulette">
+      <h3>Roulette <small>European · single zero · 37 pockets</small></h3>
       <ol class="howto">
         <li>Pick a chip value from the tray.</li>
         <li>Tap the felt to bet. Tap a <b>line</b> between numbers for a split, a <b>corner</b> for four numbers, the <b>bottom edge</b> of a column for a street (three numbers), or where two streets meet for a six line. On a phone, drag the table to slide along the layout.</li>
         <li>Right-click (or long-press on a phone) a spot to take back the last chip you put there. Undo takes back your last chip anywhere on the table.</li>
         <li>The countdown over the table always runs: 25 seconds to bet (the host can change this), then the bets close, the camera swings over to the wheel and the ball is launched. The winning number is called the moment the ball drops, then it is back to the felt: the marker goes on the number, losing bets come off and winners are paid. Then a new round opens.</li>
-        <li>Out of chips? Ask the host — they run the bank.</li>
       </ol>
       <table class="payouts">
         <thead><tr><th>Bet</th><th>Covers</th><th>Pays</th></tr></thead>
@@ -280,7 +347,27 @@
           <tr><td>Red · Black · Odd · Even · 1–18 · 19–36</td><td>18 numbers</td><td>1 : 1</td></tr>
         </tbody>
       </table>
-      <p class="muted small">Zero loses every outside bet (unless the host turns on La Partage). Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double.</p>
+      <p class="muted small">Zero loses every outside bet (unless the host turns on La Partage).</p>
+      </section>
+      <section class="rules-part" data-rules="baccarat">
+      <h3>Baccarat <small>Punto banco · eight decks</small></h3>
+      <ol class="howto">
+        <li>Everyone bets on the same two hands: the <b>Player</b> or the <b>Banker</b> (whichever ends closer to 9), or a <b>Tie</b>. Bet in the boxes of your own place at the table, nearest you.</li>
+        <li>When the clock runs out the dealer deals two cards each, face down, and turns them: Player first, then Banker.</li>
+        <li>Cards count their pips; tens and faces count 0, aces 1. Only the last digit of the total counts, so 7 + 8 is 5.</li>
+        <li>A total of 8 or 9 on two cards is a <b>natural</b>: nobody draws. Otherwise the Player draws a third card on 0–5, and the Banker draws or stands by the standard table, which depends on the Player's third card. It all happens automatically.</li>
+      </ol>
+      <table class="payouts">
+        <thead><tr><th>Bet</th><th>Wins when</th><th>Pays</th></tr></thead>
+        <tbody>
+          <tr><td>Player</td><td>The Player hand is closer to 9</td><td>1 : 1</td></tr>
+          <tr><td>Banker</td><td>The Banker hand is closer to 9</td><td>19 : 20 <small>(1 : 1 less 5%, rounded down)</small></td></tr>
+          <tr><td>Tie</td><td>Both hands have the same total</td><td>8 : 1</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">On a tie, Player and Banker bets come back to you.</p>
+      </section>
+      <p class="muted small">Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double. Out of chips? Ask the host — they run the bank.</p>
     </div>
   </dialog>
 

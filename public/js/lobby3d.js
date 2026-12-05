@@ -1,25 +1,24 @@
 // The casino floor in 3D (three.js): the back room with its tables under
 // hanging lamps. Pointing at a table lights it up; choosing one flies the
-// camera in to it. The page (lobby.js) draws the name plates and cards over
-// the canvas from the screen positions this class reports.
+// camera in to it. The live tables show what is happening at them: chips on
+// the felt, the wheel spinning, the cards of the current coup. The page
+// (floor.js) draws the name plates and seated players over the canvas from
+// the screen positions this class reports.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { DENOMS } from './chips.js';
 import * as LY from './layout.js';
 import { Wheel3D } from './wheel3d.js';
-import { ChipKit, CHIP_H, CHIP_R } from './chips3d.js';
-import { drawFelt, makeCanvas, noiseCanvas, woodCanvas, carpetCanvas, glowCanvas, chipSideCanvas, chipTopCanvas } from './textures.js';
-import { blackjackFelt, baccaratFelt, stadiumNear, stadiumNearLength, cardFace, cardBack, wallCanvas, signCanvas, plaqueCanvas, slotScreen, beamCanvas, runnerCanvas } from './casino-textures.js';
+import { ChipKit } from './chips3d.js';
+import { drawFelt, makeCanvas, carpetCanvas, glowCanvas } from './textures.js';
+import { blackjackFelt, baccaratFelt, wallCanvas, signCanvas, plaqueCanvas, slotScreen, beamCanvas, runnerCanvas } from './casino-textures.js';
+import { CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, bacCardSpot } from './casino-kit.js';
 
 const DEG = Math.PI / 180;
-const TAU = Math.PI * 2;
-const TABLE_H = 0.78; // felt height above the carpet
 const CEIL = 4.6;
 const BACK_Z = -4.2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const flat = (geo) => geo.rotateX(-Math.PI / 2);
 const GOLD_POOL = new THREE.Color(0x9a6a26);
 
 // Roulette: the same felt and layout as the game table.
@@ -30,30 +29,8 @@ const WX = -1.24;
 const RFELT = { x0: -1.76, x1: 1.72, z0: -0.64, z1: 0.64, r: 0.3 };
 // Blackjack: an arc of radius R round the dealer, cut by the dealer's edge at z = -D.
 const BJ = { R: 1.0, D: 0.16 };
-// Baccarat: a stadium, straight half-length A, end radius RR.
-const BAC = { A: 0.68, RR: 0.66 };
 
 // ------------------------------------------------------------------ outlines (lists of [x, z])
-
-function rrPoints(b, off = 0, seg = 10) {
-  const x0 = b.x0 - off;
-  const x1 = b.x1 + off;
-  const z0 = b.z0 - off;
-  const z1 = b.z1 + off;
-  const r = Math.min(b.r + off, (z1 - z0) / 2, (x1 - x0) / 2);
-  const pts = [];
-  const corner = (cx, cz, a0) => {
-    for (let i = 0; i <= seg; i++) {
-      const a = a0 + (i / seg) * (Math.PI / 2);
-      pts.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]);
-    }
-  };
-  corner(x1 - r, z1 - r, 0);
-  corner(x0 + r, z1 - r, Math.PI / 2);
-  corner(x0 + r, z0 + r, Math.PI);
-  corner(x1 - r, z0 + r, Math.PI * 1.5);
-  return pts;
-}
 
 function bjPoints(off = 0, seg = 72) {
   const R = BJ.R + off;
@@ -83,20 +60,6 @@ function bjBand(r1, r2, cut, seg = 72) {
   return pts;
 }
 
-// shape space is (x, y = -z); flat() lays it back on the table
-function toShape(pts, holes = []) {
-  const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  for (const h of holes) s.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
-  return s;
-}
-
-function planarUV(geo, b) {
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - b.x0) / (b.x1 - b.x0), 1 - (pos.getZ(i) - b.z0) / (b.z1 - b.z0));
-  uv.needsUpdate = true;
-  return geo;
-}
 
 // ------------------------------------------------------------------ the floor
 
@@ -148,9 +111,8 @@ export class Lobby3D {
     this.chipKit = new ChipKit(this.aniso);
     this.glowTex = new THREE.CanvasTexture(glowCanvas(128));
     this.beamTex = new THREE.CanvasTexture(beamCanvas());
-    this.cardMats = new Map();
 
-    this.buildMaterials();
+    this.kit = new CasinoKit(this.aniso);
     this.buildRoom();
     this.buildRoulette();
     this.buildBlackjack();
@@ -170,148 +132,9 @@ export class Lobby3D {
 
   // ------------------------------------------------------------------ materials
 
-  tex(canvas, { repeat = null, srgb = true } = {}) {
-    const t = new THREE.CanvasTexture(canvas);
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = this.aniso;
-    if (repeat) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(...repeat);
-    }
-    return t;
-  }
-
-  buildMaterials() {
-    const leatherBump = this.tex(noiseCanvas(256, { seed: 8, amount: 170, blur: 1 }), { repeat: [16, 16], srgb: false });
-    this.leather = new THREE.MeshPhysicalMaterial({ color: 0x2c140b, roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.42, bumpMap: leatherBump, bumpScale: 0.9 });
-    this.seatLeather = new THREE.MeshPhysicalMaterial({ color: 0x4a1512, roughness: 0.48, clearcoat: 0.5, clearcoatRoughness: 0.4, bumpMap: leatherBump, bumpScale: 0.6 });
-    this.gold = new THREE.MeshStandardMaterial({ color: 0xd9b45a, metalness: 1, roughness: 0.26 });
-    this.brass = new THREE.MeshStandardMaterial({ color: 0xc9a050, metalness: 1, roughness: 0.32 });
-    this.darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1512, metalness: 0.8, roughness: 0.4 });
-    this.body = new THREE.MeshStandardMaterial({ color: 0x140b06, roughness: 0.6 });
-    const woodTex = this.tex(woodCanvas(1024, 256, { light: [112, 50, 22], dark: [40, 15, 6], seed: 14, rings: 14 }), { repeat: [0.8, 3.5] });
-    this.wood = new THREE.MeshPhysicalMaterial({ map: woodTex, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.15 });
-    this.fibre = this.tex(noiseCanvas(256, { seed: 4, amount: 140 }), { repeat: [24, 10], srgb: false });
-  }
-
-  feltMaterial(canvas, sheen) {
-    return new THREE.MeshPhysicalMaterial({
-      map: this.tex(canvas),
-      roughness: 0.93,
-      sheen: 0.8,
-      sheenRoughness: 0.5,
-      sheenColor: new THREE.Color(sheen),
-      bumpMap: this.fibre,
-      bumpScale: 0.4,
-    });
-  }
-
-  card(code) {
-    let m = this.cardMats.get(code);
-    if (!m) {
-      const canvas = code === 'back' ? cardBack() : cardFace(code.slice(0, -1), code.slice(-1));
-      m = new THREE.MeshStandardMaterial({ map: this.tex(canvas), roughness: 0.45, alphaTest: 0.5, side: THREE.DoubleSide });
-      m.userData.code = code;
-      this.cardMats.set(code, m);
-    }
-    const mesh = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.063, 0.088)), m);
-    mesh.receiveShadow = true;
-    return mesh;
-  }
-
-  /** Lay cards on the felt at (x, z), fanned a little, the first underneath. */
-  dealCards(group, codes, x, z, yaw = 0) {
-    const mid = (codes.length - 1) / 2;
-    codes.forEach((code, i) => {
-      const c = this.card(code);
-      const ox = (i - mid) * 0.03;
-      const oz = -i * 0.006;
-      c.position.set(x + ox * Math.cos(yaw) + oz * Math.sin(yaw), 0.0016 + i * 0.0006, z - ox * Math.sin(yaw) + oz * Math.cos(yaw));
-      c.rotation.y = yaw + (i - mid) * 0.09;
-      group.add(c);
-    });
-  }
-
-  /** A column of chips lying in the dealer's rack: a roll of `n` chips along z. */
-  chipRoll(d, n) {
-    const side = this.tex(chipSideCanvas(d, 256, 32), { repeat: [1, n] });
-    const top = this.tex(chipTopCanvas(d, ''));
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(CHIP_R * 0.97, CHIP_R * 0.97, n * CHIP_H, 40, 1), [
-      new THREE.MeshPhysicalMaterial({ map: side, roughness: 0.42, clearcoat: 0.35 }),
-      new THREE.MeshPhysicalMaterial({ map: top, roughness: 0.4 }),
-      new THREE.MeshPhysicalMaterial({ map: top, roughness: 0.4 }),
-    ]);
-    m.rotation.x = Math.PI / 2;
-    m.castShadow = true;
-    return m;
-  }
-
-  /** The dealer's chip rack: a sunken wooden tray of chip rolls. */
-  rack(group, x, z, yaw = 0) {
-    const g = new THREE.Group();
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.03, 0.17), this.wood);
-    tray.position.y = 0.012;
-    tray.receiveShadow = true;
-    g.add(tray);
-    const kinds = [DENOMS[0], DENOMS[0], DENOMS[1], DENOMS[1], DENOMS[2], DENOMS[2], DENOMS[3], DENOMS[4]];
-    kinds.forEach((d, i) => {
-      const roll = this.chipRoll(d, 16 + ((i * 7) % 5));
-      roll.position.set(-0.315 + i * 0.09, 0.03 + CHIP_R * 0.35, 0);
-      g.add(roll);
-    });
-    g.position.set(x, 0, z);
-    g.rotation.y = yaw;
-    group.add(g);
-  }
-
-  /** The card shoe, with the top card showing at its mouth. */
-  shoe(group, x, z, yaw) {
-    const g = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.32), new THREE.MeshPhysicalMaterial({ color: 0x15100d, roughness: 0.3, clearcoat: 0.8 }));
-    box.position.y = 0.05;
-    box.castShadow = true;
-    g.add(box);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.012, 0.06), this.gold);
-    lip.position.set(0, 0.006, 0.17);
-    g.add(lip);
-    const top = this.card('back');
-    top.rotation.x = -0.45;
-    top.position.set(0, 0.075, 0.14);
-    g.add(top);
-    g.position.set(x, 0, z);
-    g.rotation.y = yaw;
-    group.add(g);
-  }
-
-  stool(back = true) {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.025, 32), this.darkMetal);
-    base.position.y = 0.0125;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.64, 12), this.brass);
-    post.position.y = 0.34;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.009, 8, 40), this.brass);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.3;
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.175, 0.075, 36), this.seatLeather);
-    seat.position.y = 0.69;
-    g.add(base, post, ring, seat);
-    if (back) {
-      const rest = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.2, 28, 1, true, Math.PI * 0.6, Math.PI * 0.8), this.seatLeather);
-      rest.position.y = 0.83;
-      g.add(rest);
-    }
-    g.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    return g;
-  }
-
   /** A stool at (x, z) in `group`, facing (fx, fz). Returns the seat's position (local). */
   seatAt(group, x, z, fx, fz) {
-    const s = this.stool();
+    const s = this.kit.stool();
     s.position.set(x, -TABLE_H, z);
     s.rotation.y = Math.atan2(fx - x, fz - z); // the back rest away from the table
     group.add(s);
@@ -331,14 +154,14 @@ export class Lobby3D {
     scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1a0e08, 0.5));
 
     // carpet
-    const carpet = this.tex(carpetCanvas(512), { repeat: [22, 18] });
+    const carpet = this.kit.tex(carpetCanvas(512), { repeat: [22, 18] });
     const floor = new THREE.Mesh(flat(new THREE.PlaneGeometry(18, 15)), new THREE.MeshStandardMaterial({ map: carpet, color: 0x9a9a9a, roughness: 1 }));
     floor.position.set(0, 0, 3.3);
     floor.receiveShadow = true;
     scene.add(floor);
 
     // walls: back and both sides, in 2 m bays
-    const wallTex = this.tex(wallCanvas(), { repeat: [9, 1] });
+    const wallTex = this.kit.tex(wallCanvas(), { repeat: [9, 1] });
     const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.82 });
     const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.2), wallMat);
     back.position.set(0, 2.1, BACK_Z);
@@ -356,7 +179,7 @@ export class Lobby3D {
     const frieze = new THREE.Mesh(new THREE.BoxGeometry(18, 0.4, 0.12), new THREE.MeshStandardMaterial({ color: 0x0d0907, roughness: 0.6 }));
     frieze.position.set(0, 4.3, BACK_Z + 0.06);
     scene.add(frieze);
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(18, 0.03, 0.16), this.gold);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(18, 0.03, 0.16), this.kit.gold);
     cornice.position.set(0, 4.1, BACK_Z + 0.08);
     scene.add(cornice);
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(18, 15), new THREE.MeshStandardMaterial({ color: 0x0a0705, roughness: 0.9 }));
@@ -367,7 +190,7 @@ export class Lobby3D {
     // the room's name, lit, over the roulette table
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 0.81),
-      new THREE.MeshBasicMaterial({ map: this.tex(signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT')), transparent: true, toneMapped: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: this.kit.tex(signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT')), transparent: true, toneMapped: false, depthWrite: false }),
     );
     sign.position.set(0, 3.32, BACK_Z + 0.02);
     scene.add(sign);
@@ -381,7 +204,7 @@ export class Lobby3D {
 
     // wall sconces, with soft light washing down the wall
     for (const x of [-6.6, -2.9, 2.9, 6.6]) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, 0.03), this.brass);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, 0.03), this.kit.brass);
       plate.position.set(x, 2.55, BACK_Z + 0.015);
       const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd9a0, side: THREE.DoubleSide }));
       shade.position.set(x, 2.68, BACK_Z + 0.13);
@@ -402,7 +225,7 @@ export class Lobby3D {
 
   buildEntrance() {
     const { scene } = this;
-    const runner = new THREE.Mesh(flat(new THREE.PlaneGeometry(1.5, 7.4)), new THREE.MeshStandardMaterial({ map: this.tex(runnerCanvas(), { repeat: [1, 4] }), roughness: 1 }));
+    const runner = new THREE.Mesh(flat(new THREE.PlaneGeometry(1.5, 7.4)), new THREE.MeshStandardMaterial({ map: this.kit.tex(runnerCanvas(), { repeat: [1, 4] }), roughness: 1 }));
     runner.position.set(0, 0.006, 3.55);
     runner.receiveShadow = true;
     scene.add(runner);
@@ -411,11 +234,11 @@ export class Lobby3D {
     for (const sx of [-1, 1]) {
       for (const z of [1.55, 3.0, 4.45]) {
         const post = new THREE.Group();
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.03, 28), this.brass);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.03, 28), this.kit.brass);
         base.position.y = 0.015;
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.9, 14), this.brass);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.9, 14), this.kit.brass);
         pole.position.y = 0.46;
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), this.brass);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 14), this.kit.brass);
         knob.position.y = 0.93;
         post.add(base, pole, knob);
         post.position.set(sx * 1.05, 0, z);
@@ -453,7 +276,7 @@ export class Lobby3D {
       lens.position.set(dx, -0.1, dz);
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.02, 48), shadeMat);
       cap.position.set(dx, 0.12, dz);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 8, 64), this.gold);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 8, 64), this.kit.gold);
       rim.rotation.x = Math.PI / 2;
       rim.position.set(dx, -0.12, dz);
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffb860, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -461,7 +284,7 @@ export class Lobby3D {
       halo.position.set(dx, -0.16, dz);
       g.add(shade, inner, lens, cap, rim, halo);
       if (!bars) {
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CEIL - y, 8), this.brass);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CEIL - y, 8), this.kit.brass);
         rod.position.set(dx, (CEIL - y) / 2 + 0.12, dz);
         g.add(rod);
       }
@@ -469,11 +292,11 @@ export class Lobby3D {
     if (bars) {
       const xs = heads.map((h) => h[0]);
       const len = Math.max(...xs) - Math.min(...xs);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(len + 0.3, 0.05, 0.08), this.brass);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(len + 0.3, 0.05, 0.08), this.kit.brass);
       bar.position.y = 0.16;
       g.add(bar);
       for (const sx of [-1, 1]) {
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CEIL - y, 8), this.brass);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CEIL - y, 8), this.kit.brass);
         rod.position.set((sx * len) / 2, (CEIL - y) / 2 + 0.16, 0);
         g.add(rod);
       }
@@ -504,69 +327,6 @@ export class Lobby3D {
     beam.renderOrder = 2;
     scene.add(beam);
     return { spot, beam, base: intensity };
-  }
-
-  /**
-   * Felt, padded rail, gold trim, lacquered edge and the dark body below, from an outline function
-   * `outline(off)` → [x, z] points grown by `off`. `band(r1, r2)` gives the rail's shape when the rail
-   * does not run all round (blackjack).
-   */
-  railTable(group, { outline, box, feltMat, band = null }) {
-    const feltGeo = planarUV(flat(new THREE.ShapeGeometry(toShape(outline(0)))), box);
-    const felt = new THREE.Mesh(feltGeo, feltMat);
-    felt.receiveShadow = true;
-    group.add(felt);
-
-    const e = 0.012;
-    const w = 0.074;
-    const bevel = 0.024;
-    const ring = (o1, o2) => (band ? toShape(band(o1, o2)) : toShape(outline(o2), [outline(o1)]));
-    const cushion = new THREE.Mesh(
-      flat(new THREE.ExtrudeGeometry(ring(e, e + w), { depth: 0.014, bevelEnabled: true, bevelThickness: 0.022, bevelSize: bevel, bevelSegments: 5, curveSegments: 12 })),
-      this.leather,
-    );
-    cushion.position.y = 0.022;
-    cushion.castShadow = true;
-    cushion.receiveShadow = true;
-    group.add(cushion);
-
-    const trimMat = this.gold.clone();
-    trimMat.emissive = new THREE.Color(0xffc45a);
-    trimMat.emissiveIntensity = 0;
-    const trim = new THREE.Mesh(flat(new THREE.ExtrudeGeometry(ring(e + w + bevel - 0.006, e + w + bevel + 0.006), { depth: 0.007, bevelEnabled: false })), trimMat);
-    trim.position.y = -0.001;
-    group.add(trim);
-
-    const edgeOff = e + w + bevel + 0.034;
-    const edge = new THREE.Mesh(
-      flat(new THREE.ExtrudeGeometry(toShape(outline(edgeOff)), { depth: 0.074, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 4 })),
-      this.wood,
-    );
-    edge.position.y = -0.089;
-    edge.castShadow = true;
-    edge.receiveShadow = true;
-    group.add(edge);
-    const body = new THREE.Mesh(flat(new THREE.ExtrudeGeometry(toShape(outline(-0.06)), { depth: TABLE_H - 0.1, bevelEnabled: false })), this.body);
-    body.position.y = -TABLE_H;
-    body.castShadow = true;
-    group.add(body);
-    const plinth = new THREE.Mesh(flat(new THREE.ExtrudeGeometry(toShape(outline(-0.03)), { depth: 0.06, bevelEnabled: false })), this.brass);
-    plinth.position.y = -TABLE_H;
-    group.add(plinth);
-
-    // the glow that comes up round the table when it is pointed at: a bright line and two soft halos
-    const glows = [];
-    const outer = edgeOff + 0.012;
-    for (const [a, b, k] of [[0.0, 0.018, 1], [0.018, 0.07, 0.45], [0.07, 0.2, 0.16]]) {
-      const m = new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-      const halo = new THREE.Mesh(flat(new THREE.ShapeGeometry(toShape(outline(outer + b), [outline(outer + a)]))), m);
-      halo.position.y = -0.004;
-      halo.renderOrder = 3;
-      m.userData.k = k;
-      group.add(halo);
-      glows.push(m);
-    }
-    return { trimMat, glows };
   }
 
   /** Register a table (or the slot bank) so it can be pointed at and flown to. */
@@ -612,23 +372,17 @@ export class Lobby3D {
     const fh = Math.round((fw * (RFELT.z1 - RFELT.z0)) / (RFELT.x1 - RFELT.x0));
     this.rouletteFelt = makeCanvas(fw, fh);
     drawFelt(this.rouletteFelt, { table: RFELT, layout: { x0: LX0, z0: LZ0, k: K } });
-    const feltMat = this.feltMaterial(this.rouletteFelt, 0x3c9c6e);
+    const feltMat = this.kit.feltMaterial(this.rouletteFelt, 0x3c9c6e);
     this.rouletteFeltMat = feltMat;
-    const { trimMat, glows } = this.railTable(group, { outline: (o) => rrPoints(RFELT, o), box: RFELT, feltMat });
+    const { trimMat, glows } = this.kit.railTable(group, { outline: (o) => rrPoints(RFELT, o), box: RFELT, feltMat });
 
     this.wheel = new Wheel3D({ anisotropy: this.aniso });
     this.wheel.group.position.set(WX, 0, 0);
     group.add(this.wheel.group);
 
-    // a few bets down already
-    for (const [key, amount] of [['straight:17', 25], ['red', 100], ['dozen:2', 30], ['straight:8', 5], ['split:20-23', 5]]) {
-      const a = LY.anchors.get(key);
-      if (!a) continue;
-      const st = new THREE.Group();
-      st.position.set(LX0 + a.x * K, 0, LZ0 + a.y * K);
-      this.chipKit.fill(st, amount, { yaw: 0, seed: amount + a.x });
-      group.add(st);
-    }
+    // everyone's chips, kept in step with the room (setRoulette)
+    this.rouletteChips = new THREE.Group();
+    group.add(this.rouletteChips);
 
     const seats = [-0.45, 0.05, 0.55, 1.05, 1.55].map((x) => this.seatAt(group, x, RFELT.z1 + 0.5, x, 0));
     const lamp = this.lamp({ x: 0.1, z: -1.45, y: 2.55, r: 0.24, reach: 2.0, intensity: 5.4, bars: [[-1.25, 0], [0, 0], [1.25, 0]] });
@@ -656,42 +410,28 @@ export class Lobby3D {
     this.bjSeats = seatAngles;
     this.bjBox = box;
     blackjackFelt(this.bjFelt, { R: BJ.R, box, seats: seatAngles });
-    const feltMat = this.feltMaterial(this.bjFelt, 0x4a86b0);
+    const feltMat = this.kit.feltMaterial(this.bjFelt, 0x4a86b0);
     this.bjFeltMat = feltMat;
-    const { trimMat, glows } = this.railTable(group, {
+    const { trimMat, glows } = this.kit.railTable(group, {
       outline: bjPoints,
       box,
       feltMat,
       band: (o1, o2) => bjBand(BJ.R + o1, BJ.R + o2, BJ.D),
     });
 
-    this.rack(group, 0, -0.07);
-    this.shoe(group, 0.64, 0.02, -0.55);
+    this.kit.rack(group, 0, -0.07);
+    this.kit.shoe(group, 0.64, 0.02, -0.55);
     // discard holder
     const discard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.35, roughness: 0.1 }));
     discard.position.set(-0.64, 0.035, 0.02);
     discard.rotation.y = 0.55;
     group.add(discard);
-    const used = this.card('back');
+    const used = this.kit.card('back');
     used.position.set(-0.64, 0.05, 0.02);
     used.rotation.y = 0.55;
     group.add(used);
 
-    // a hand in progress: the dealer shows a six; two players have cards and chips out
-    this.dealCards(group, ['back', '6d'], 0, 0.2);
     const at = (th, r) => [r * Math.cos(th), r * Math.sin(th)];
-    for (const [i, cards, amount] of [[4, ['Ks', '7h'], 30], [1, ['Ah', '9c'], 25], [5, ['8d', '8s'], 10]]) {
-      const th = seatAngles[i];
-      const [cx, cz] = at(th, 0.76);
-      const st = new THREE.Group();
-      st.position.set(cx, 0, cz);
-      this.chipKit.fill(st, amount, { yaw: -th + Math.PI / 2, seed: i + 3 });
-      group.add(st);
-      if (cards.length) {
-        const [kx, kz] = at(th, 0.6);
-        this.dealCards(group, cards, kx, kz, -(th - Math.PI / 2));
-      }
-    }
 
     const seats = seatAngles.map((th) => {
       const [x, z] = at(th, BJ.R + 0.5);
@@ -718,29 +458,21 @@ export class Lobby3D {
     group.rotation.y = -0.42;
     this.scene.add(group);
     const { A, RR } = BAC;
-    const box = { x0: -A - RR, x1: A + RR, z0: -RR, z1: RR, r: RR };
-    const track = RR - 0.17;
-    const len = stadiumNearLength(A, track);
-    const places = Array.from({ length: 7 }, (_, i) => stadiumNear(A, track, (len * (i + 0.5)) / 7));
+    const box = BAC_BOX;
+    const places = bacPlaces();
     this.bacFelt = makeCanvas(2048, Math.round((2048 * (box.z1 - box.z0)) / (box.x1 - box.x0)));
     this.bacPlaces = places;
     baccaratFelt(this.bacFelt, { a: A, r: RR, places });
-    const feltMat = this.feltMaterial(this.bacFelt, 0xb05060);
+    const feltMat = this.kit.feltMaterial(this.bacFelt, 0xb05060);
     this.bacFeltMat = feltMat;
-    const { trimMat, glows } = this.railTable(group, { outline: (o) => rrPoints(box, o, 20), box, feltMat });
+    const { trimMat, glows } = this.kit.railTable(group, { outline: (o) => rrPoints(box, o, 20), box, feltMat });
 
-    this.rack(group, 0, -RR + 0.105);
-    this.shoe(group, 0.62, -0.42, -0.35);
-    // last hand: Banker 9 beats Player 7
-    this.dealCards(group, ['9c', 'Kh'], -0.24, -0.33);
-    this.dealCards(group, ['4d', '3s'], 0.24, -0.33);
-    for (const [i, dz, amount] of [[2, 0, 100]]) {
-      const p = places[i];
-      const st = new THREE.Group();
-      st.position.set(p.x - p.nx * -dz, 0, p.z - p.nz * -dz);
-      this.chipKit.fill(st, amount, { yaw: Math.atan2(p.nx, p.nz) - Math.PI / 2, seed: i + 11 });
-      group.add(st);
-    }
+    this.kit.rack(group, 0, -RR + 0.105);
+    this.kit.shoe(group, 0.62, -0.42, -0.35);
+    // the coup in play and everyone's bets, kept in step with the room (setBaccarat)
+    this.bacCards = new THREE.Group();
+    this.bacChips = new THREE.Group();
+    group.add(this.bacCards, this.bacChips);
 
     const seats = places.map((p) => this.seatAt(group, p.x + p.nx * 0.64, p.z + p.nz * 0.64, p.x, p.z));
     group.updateMatrixWorld(true);
@@ -769,14 +501,14 @@ export class Lobby3D {
       m.position.x = (i - 1.5) * 0.7;
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.6), cab);
       base.position.y = 0.39;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.24), this.darkMetal);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.24), this.kit.darkMetal);
       deck.position.set(0, 0.8, 0.2);
       deck.rotation.x = 0.25;
       const upper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.92, 0.42), cab);
       upper.position.set(0, 1.25, -0.08);
-      const bezel = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.62), this.gold);
+      const bezel = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.62), this.kit.gold);
       bezel.position.set(0, 1.3, 0.131);
-      const screenMat = new THREE.MeshBasicMaterial({ map: this.tex(slotScreen(i * 13 + 5)), color: 0xb8b8b8 });
+      const screenMat = new THREE.MeshBasicMaterial({ map: this.kit.tex(slotScreen(i * 13 + 5)), color: 0xb8b8b8 });
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.56), screenMat);
       screen.position.set(0, 1.3, 0.133);
       const topMat = new THREE.MeshBasicMaterial({ color: [0xff4a6a, 0xffc94a, 0x4ac8ff, 0xb66bff][i] });
@@ -800,7 +532,7 @@ export class Lobby3D {
       for (const mat of [screenMat, topMat]) mat.userData.base = mat.color.clone();
       lights.push(screenMat, topMat);
       group.add(m);
-      const s = this.stool(false);
+      const s = this.kit.stool(false);
       s.position.set(m.position.x, 0, 0.75);
       group.add(s);
     }
@@ -830,14 +562,14 @@ export class Lobby3D {
     group.position.set(5.6, 0, -3.25);
     group.rotation.y = -0.12;
     scene.add(group);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.06, 0.62), this.wood);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.06, 0.62), this.kit.wood);
     counter.position.y = 0.53;
     counter.castShadow = true;
     counter.receiveShadow = true;
     const top = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.05, 0.74), new THREE.MeshPhysicalMaterial({ color: 0x17110e, roughness: 0.2, clearcoat: 1 }));
     top.position.y = 1.085;
     top.receiveShadow = true;
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 3.0, 10), this.brass);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 3.0, 10), this.kit.brass);
     rail.rotation.z = Math.PI / 2;
     rail.position.set(0, 0.2, 0.42);
     group.add(counter, top, rail);
@@ -852,7 +584,7 @@ export class Lobby3D {
     const r = (n) => ((Math.sin(n * 91.7) * 43758.5) % 1 + 1) % 1;
     for (let s = 0; s < 3; s++) {
       const y = 1.4 + s * 0.42;
-      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.03, 0.22), this.brass);
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.03, 0.22), this.kit.brass);
       shelf.position.set(0, y, BACK_Z - group.position.z + 0.13);
       group.add(shelf);
       for (let b = 0; b < 11; b++) {
@@ -867,14 +599,14 @@ export class Lobby3D {
       }
     }
     for (let i = 0; i < 4; i++) {
-      const s = this.stool(true);
+      const s = this.kit.stool(true);
       s.position.set(-1.1 + i * 0.72, 0, 0.75);
       s.rotation.y = Math.PI;
       group.add(s);
     }
     const plaque = new THREE.Mesh(
       new THREE.PlaneGeometry(1.1, 0.215),
-      new THREE.MeshBasicMaterial({ map: this.tex(plaqueCanvas('The Bar')), transparent: true, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ map: this.kit.tex(plaqueCanvas('The Bar')), transparent: true, toneMapped: false }),
     );
     plaque.position.set(0, 2.92, BACK_Z - group.position.z + 0.05);
     group.add(plaque);
@@ -889,15 +621,79 @@ export class Lobby3D {
     blackjackFelt(this.bjFelt, { R: BJ.R, box: this.bjBox, seats: this.bjSeats });
     baccaratFelt(this.bacFelt, { a: BAC.A, r: BAC.RR, places: this.bacPlaces });
     for (const m of [this.rouletteFeltMat, this.bjFeltMat, this.bacFeltMat]) m.map.needsUpdate = true;
-    for (const m of this.cardMats.values()) {
-      const code = m.userData.code;
-      m.map.image = code === 'back' ? cardBack() : cardFace(code.slice(0, -1), code.slice(-1));
-      m.map.needsUpdate = true;
-    }
+    this.kit.refreshCards();
     this.sign.material.map.image = signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT');
     this.sign.material.map.needsUpdate = true;
     this.wheel.refreshText?.();
     this.chipKit.refreshText();
+  }
+
+  // ------------------------------------------------------------------ live tables
+
+  /** Everyone's chips on the roulette layout (one stack per spot), and the wheel. */
+  setRoulette(bets, spin, clockOffset, restNumber) {
+    const sums = new Map();
+    for (const b of bets) sums.set(b.key, (sums.get(b.key) ?? 0) + b.amount);
+    const sig = [...sums].map(([k, v]) => `${k}=${v}`).join(',');
+    if (sig !== this.rouletteSig) {
+      this.rouletteSig = sig;
+      this.rouletteChips.clear();
+      for (const [key, amount] of sums) {
+        const a = LY.anchors.get(key);
+        if (!a) continue;
+        const st = new THREE.Group();
+        st.position.set(LX0 + a.x * K, 0, LZ0 + a.y * K);
+        this.chipKit.fill(st, amount, { yaw: Math.PI / 2, seed: amount + a.x });
+        this.rouletteChips.add(st);
+      }
+    }
+    const spinKey = spin ? `${spin.round}:${spin.startedAt}` : null;
+    if (spinKey && spinKey !== this.spinKey) this.wheel.spin(spin, clockOffset);
+    else if (!spinKey && this.spinKey !== `rest:${restNumber}`) this.wheel.rest(restNumber ?? 0, false);
+    this.spinKey = spinKey ?? `rest:${restNumber}`;
+  }
+
+  /**
+   * The baccarat table: the cards of the coup in play (face down until turned) and everyone's
+   * chips in their places. `cards` = { player: [code|'back'], banker: [...] }, `stacks` = [{ seat, key, amount }].
+   */
+  setBaccarat(cards, stacks) {
+    const cardSig = cards ? `${cards.player.join('.')}|${cards.banker.join('.')}` : '';
+    if (cardSig !== this.bacCardSig) {
+      this.bacCardSig = cardSig;
+      this.bacCards.clear();
+      for (const side of cards ? ['player', 'banker'] : []) {
+        cards[side].forEach((code, i) => {
+          const spot = bacCardSpot(side, i);
+          const c = this.kit.card(code);
+          c.position.set(spot.x, 0.0016 + i * 0.0004, spot.z);
+          c.rotation.y = spot.yaw;
+          this.bacCards.add(c);
+        });
+      }
+    }
+    const chipSig = stacks.map((s) => `${s.seat}:${s.key}=${s.amount}`).join(',');
+    if (chipSig !== this.bacChipSig) {
+      this.bacChipSig = chipSig;
+      this.bacChips.clear();
+      for (const s of stacks) {
+        const place = this.bacPlaces[s.seat];
+        if (!place) continue;
+        const at = bacSpot(place, s.key);
+        const st = new THREE.Group();
+        st.position.set(at.x, 0, at.z);
+        this.chipKit.fill(st, s.amount, { yaw: Math.PI / 2, seed: s.seat * 3 + s.amount });
+        this.bacChips.add(st);
+      }
+    }
+  }
+
+  /** Put the camera straight on a table's close shot (coming back to the floor from that table). */
+  snapTo(id) {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    this.focus = id;
+    this.fly = { from: { pos: entry.shot.pos.clone(), target: entry.shot.target.clone() }, entry, t0: -1e9, ms: 1, resolve() {}, resolved: true, done: true };
   }
 
   // ------------------------------------------------------------------ camera
