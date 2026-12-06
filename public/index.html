@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0d0c" />
   <title>The Back Room · Casino</title>
-  <meta name="description" content="A private casino for friends: multiplayer roulette, blackjack and baccarat. Play chips only — no real money." />
+  <meta name="description" content="A private casino for friends: multiplayer roulette, blackjack, baccarat and slots. Play chips only — no real money." />
   <meta property="og:title" content="The Back Room" />
-  <meta property="og:description" content="Pull up a chair. A private casino for you and your friends: roulette, blackjack and baccarat." />
+  <meta property="og:description" content="Pull up a chair. A private casino for you and your friends: roulette, blackjack, baccarat and slots." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/css/lobby.css" />
   <link rel="stylesheet" href="/css/baccarat.css" />
   <link rel="stylesheet" href="/css/blackjack.css" />
+    <link rel="stylesheet" href="/css/slots.css" />
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
   </script>
@@ -45,7 +46,7 @@
         </div>
         <p class="eyebrow">Members only</p>
         <h1>The Back Room</h1>
-        <p class="tagline">A private casino for you and your crew. Roulette, blackjack and baccarat tonight.</p>
+        <p class="tagline">A private casino for you and your crew. Roulette, blackjack, baccarat and the slots tonight.</p>
       </div>
 
       <form id="landingForm" class="landing-form" autocomplete="off">
@@ -252,6 +253,52 @@
         </div>
       </section>
 
+      <section class="table-area sl-area" id="slStage">
+        <div class="hud" id="slHud">
+          <div class="hud-history">
+            <div class="mini-title">Big wins on the bank</div>
+            <ul id="slRecent" class="sl-recent"></ul>
+          </div>
+          <div class="hud-center sl-status" id="slStatus" aria-live="polite">
+            <div class="countdown">
+              <span id="slLabel" class="cd-label">The slots</span>
+              <b id="slBig" class="cd-num sl-big">Good luck</b>
+              <small id="slSub" class="cd-sub"></small>
+            </div>
+          </div>
+          <div class="hud-total">
+            <div class="tb-row"><span>Bet</span><b id="slBetShown">0</b></div>
+            <div class="tb-row tb-sub"><span>Balance</span><b id="slBalance">0</b></div>
+          </div>
+        </div>
+        <div class="sl-overlay" aria-hidden="true">
+          <div id="slTags"></div>
+          <div id="slFloats"></div>
+          <div id="slBanner" class="sl-banner">
+            <span id="slBannerKicker"></span>
+            <b id="slBannerAmount"></b>
+            <small id="slBannerSub"></small>
+          </div>
+        </div>
+        <div id="slPaytable" class="sl-paytable" role="dialog" aria-label="Paytable" hidden></div>
+        <div class="controls">
+          <div class="dock sl-dock">
+            <div id="slHint" class="hover-info"></div>
+            <div class="sl-bet" role="group" aria-label="Bet a spin">
+              <button id="slBetDown" class="sl-step" title="Lower the bet (−)" aria-label="Lower the bet">&minus;</button>
+              <div class="sl-bet-box"><span>Bet</span><b id="slBet">100</b></div>
+              <button id="slBetUp" class="sl-step" title="Raise the bet (+)" aria-label="Raise the bet">+</button>
+            </div>
+            <button id="slSpin" class="sl-spin" title="Spin (Space)"><b id="slSpinLabel">Spin</b><small id="slSpinSub" hidden></small></button>
+            <div class="sl-side">
+              <button id="slAuto" class="btn btn-ghost btn-sm" title="Spin for me">Auto</button>
+              <button id="slPays" class="btn btn-ghost btn-sm" title="What pays (P)">Paytable</button>
+            </div>
+            <div id="slAutoMenu" class="sl-auto-menu" hidden></div>
+          </div>
+        </div>
+      </section>
+
       <aside class="side-panel" id="sidePanel">
         <div class="tabs" role="tablist">
           <button class="tab active" data-tab="players">Players</button>
@@ -444,6 +491,28 @@
         </tbody>
       </table>
       <p class="muted small">21 after a split counts as 21, not blackjack. At the table: <kbd>H</kbd> hit, <kbd>S</kbd> stand, <kbd>D</kbd> double, <kbd>P</kbd> split, <kbd>Y</kbd> / <kbd>N</kbd> insurance.</p>
+      </section>
+      <section class="rules-part" data-rules="slots">
+      <h3>The slots <small>Five reels · ten lines · 96% back over the long run</small></h3>
+      <ol class="howto">
+        <li>Sit at one of the four machines on the bank. Everyone plays their own machine with the same chips as the tables, and you can watch your neighbours' reels spin.</li>
+        <li>Pick a bet with <b>−</b> and <b>+</b> (10 up to 5,000 a spin, spread over the ten lines) and press <b>Spin</b>, or pull the lever. Press Spin again to stop the reels early. <b>Auto</b> spins 10 to 100 times for you.</li>
+        <li>Lines pay left to right from the first reel: three, four or five of a symbol in a row along any of the ten lines. Each line pays its best win and all the lines add up.</li>
+        <li>The <b>key</b> is wild: it lands on reels 2, 3 and 4 and stands in for any symbol except the star.</li>
+        <li>Three or more <b>stars</b> anywhere pay on their own and start <b>free spins</b> at the same bet: 8, 12 or 20 of them, where every win pays double. Stars during free spins add more.</li>
+      </ol>
+      <table class="payouts">
+        <thead><tr><th>Symbol</th><th>3 · 4 · 5 in a row</th><th>Pays</th></tr></thead>
+        <tbody>
+          <tr><td>Seven</td><td>50 · 250 · 1,000</td><td rowspan="5">times the line bet <small>(a tenth of your bet)</small></td></tr>
+          <tr><td>Diamond</td><td>30 · 120 · 500</td></tr>
+          <tr><td>Bar</td><td>20 · 75 · 250</td></tr>
+          <tr><td>Horseshoe · Bell</td><td>15 · 50 · 175 &nbsp;/&nbsp; 10 · 35 · 125</td></tr>
+          <tr><td>Plum · Lemon · Cherries</td><td>8 · 25 · 80 &nbsp;/&nbsp; 5 · 20 · 60</td></tr>
+          <tr><td>Stars, anywhere</td><td>3 · 4 · 5 stars</td><td>2 · 10 · 50 times your bet, plus 8 · 12 · 20 free spins</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">At a machine: <kbd>Space</kbd> spin or stop, <kbd>+</kbd> / <kbd>−</kbd> bet, <kbd>P</kbd> paytable. Leave in the middle of free spins and they are played out for you.</p>
       </section>
       <p class="muted small">Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double. Out of chips? Ask the host — they run the bank.</p>
     </div>

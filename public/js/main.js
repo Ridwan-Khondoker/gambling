@@ -5,6 +5,7 @@ import { sound } from './sound.js';
 import { Floor, TABLES } from './floor.js';
 import { BaccaratView } from './baccarat-ui.js';
 import { BlackjackView } from './blackjack-ui.js';
+import { SlotsView } from './slots-ui.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -53,7 +54,7 @@ const app = {
   lastTickSecond: null,
   revealedRound: null,
   currentSpin: null,
-  view: 'floor', // 'floor' | 'roulette' | 'baccarat' | 'blackjack'
+  view: 'floor', // 'floor' | 'roulette' | 'baccarat' | 'blackjack' | 'slots'
   choosing: false, // on the way to or from a table
 };
 
@@ -301,7 +302,7 @@ function enterRoom(res) {
   // Back where you were sitting (after a reload, say), or on the floor.
   if (first) {
     const at = meP()?.at;
-    setView(at === 'roulette' || at === 'baccarat' || at === 'blackjack' ? at : 'floor');
+    setView(at === 'roulette' || at === 'baccarat' || at === 'blackjack' || at === 'slots' ? at : 'floor');
   }
   requestAnimationFrame(() => table.resize());
 }
@@ -323,6 +324,7 @@ function backToLanding(message) {
   floor?.hide();
   bacView?.hide();
   bjView?.hide();
+  slotsView?.hide();
   el.game.classList.add('hidden');
   el.landing.classList.remove('hidden');
   el.landingError.textContent = message ?? '';
@@ -403,14 +405,18 @@ function applyState(state) {
   floor?.update(state);
   bacView?.update(state, prev);
   bjView?.update(state, prev);
+  slotsView?.update(state, prev);
   if (app.dialogPlayer) fillPlayerDialog();
 }
 
 function renderMoney(prev) {
   const me = meP();
-  const before = prev?.players.find((p) => p.id === app.me);
-  setMoney(el.balance, me.chips, before?.chips);
-  setMoney(el.wallet, me.chips, before?.chips);
+  // at the slots, a win shows once the reels stop (the server has paid it already)
+  const shown = slotsView?.shownChips(me.chips) ?? me.chips;
+  const before = prev ? (app.shownChips ?? prev.players.find((p) => p.id === app.me)?.chips) : undefined;
+  app.shownChips = shown;
+  setMoney(el.balance, shown, before);
+  setMoney(el.wallet, shown, before);
   // Once the bets are settled, keep showing what this round was played for until the next one opens.
   const lr = app.state.lastRound;
   const settled = (app.state.phase === 'results' || app.state.phase === 'payout') && lr?.round === app.state.round;
@@ -483,7 +489,9 @@ function renderPlayers() {
   el.players.innerHTML = app.state.players
     .map((p) => {
       const isMe = p.id === app.me;
-      const net = p.stats.net;
+      // my own row waits for the slot reels too, like the balance
+      const held = isMe ? p.chips - (app.shownChips ?? p.chips) : 0;
+      const net = p.stats.net - held;
       const netHtml = p.stats.spins ? `<span class="${net >= 0 ? 'up' : 'downv'}">${net >= 0 ? '+' : ''}${shortChips(net)}</span>` : '<span>new</span>';
       const where = p.at ? `At ${TABLES[p.at]?.name.toLowerCase() ?? p.at}` : 'On the floor';
       const riding = p.onTable + p.onBac + (p.onBj ?? 0);
@@ -497,7 +505,7 @@ function renderPlayers() {
           </div>
           <div class="psub">${netHtml}<span class="where">${where}</span>${riding ? `<span>betting ${shortChips(riding)}</span>` : ''}</div>
         </div>
-        <div class="pchips">${formatChips(p.chips)}<small>chips</small></div>
+        <div class="pchips">${formatChips(p.chips - held)}<small>chips</small></div>
       </li>`;
     })
     .join('');
@@ -637,6 +645,7 @@ setInterval(() => {
   floor?.tick();
   bacView?.tick();
   bjView?.tick();
+  slotsView?.tick();
 }, 200);
 
 // ------------------------------------------------------------------ camera
@@ -1187,6 +1196,10 @@ document.addEventListener('keydown', (e) => {
   if (/^[1-8]$/.test(k)) selectChip(DENOMS[Number(k) - 1].value);
   if (app.view === 'floor') return;
   if (app.view === 'blackjack' && bjView?.key(k)) return;
+  if (app.view === 'slots') {
+    if (slotsView?.key(k, e)) return;
+    return;
+  }
   const ids = {
     roulette: ['#undoBtn', '#rebetBtn', '#doubleBtn'],
     baccarat: ['#bacUndo', '#bacRebet', '#bacDouble'],
@@ -1202,9 +1215,11 @@ document.addEventListener('keydown', (e) => {
 const floorStage = $('#floorStage');
 const bacStage = $('#bacStage');
 const bjStage = $('#bjStage');
+const slStage = $('#slStage');
 let floor = null;
 let bacView = null;
 let bjView = null;
+let slotsView = null;
 
 function ensureFloor() {
   floor ??= new Floor({
@@ -1252,6 +1267,27 @@ function ensureBlackjack() {
   return bjView;
 }
 
+function ensureSlots() {
+  slotsView ??= new SlotsView({
+    stage: slStage,
+    call,
+    toast,
+    sound,
+    me: () => app.me,
+    players: () => app.players,
+    state: () => app.state,
+    clockOffset: () => app.clockOffset,
+    panelInset,
+    outOfChips,
+    refreshMoney: () => {
+      if (!app.state) return;
+      renderMoney(app.state);
+      renderPlayers();
+    },
+  });
+  return slotsView;
+}
+
 /** Show the floor or a table. `from` = the table you're leaving, so the floor camera pulls back from it. */
 function setView(view, { from = null } = {}) {
   const before = document.body.dataset.view;
@@ -1268,13 +1304,15 @@ function setView(view, { from = null } = {}) {
   else bacView?.hide();
   if (view === 'blackjack') ensureBlackjack().show();
   else bjView?.hide();
+  if (view === 'slots') ensureSlots().show();
+  else slotsView?.hide();
   if (view === 'roulette') {
     requestAnimationFrame(() => {
       table.resize();
       fitStage();
     });
   }
-  const el2 = { floor: floorStage, roulette: stage, baccarat: bacStage, blackjack: bjStage }[view];
+  const el2 = { floor: floorStage, roulette: stage, baccarat: bacStage, blackjack: bjStage, slots: slStage }[view];
   if (before && before !== view && view !== 'floor') {
     el2.classList.remove('enter');
     void el2.offsetWidth;
@@ -1312,7 +1350,9 @@ async function backToFloor() {
     roulette: [me.onTable, s.phase],
     baccarat: [me.onBac, s.baccarat.phase],
     blackjack: [me.onBj, s.blackjack.phase],
+    slots: [0, 'betting'],
   }[from];
+  const freeLeft = from === 'slots' ? (me.freeSpins ?? 0) : 0;
   const open = stake && phase === 'betting';
   const riding = stake && phase !== 'betting';
   app.choosing = true;
@@ -1320,6 +1360,7 @@ async function backToFloor() {
     const res = await call('table:sit', { table: null });
     if (!res.ok) return;
     setView('floor', { from });
+    if (freeLeft) toast(`Your ${freeLeft} free ${freeLeft === 1 ? 'spin was' : 'spins were'} played out for you — anything they won is in your chips.`, 'good');
     if (open) toast('Your bets came back to you.', 'good');
     else if (riding && from === 'blackjack') toast('Your hand stands and stays in play — anything it wins goes to your chips.');
     else if (riding) toast('Your bets stay in play — anything they win goes to your chips.');
@@ -1331,7 +1372,7 @@ $('#floorBtn').addEventListener('click', backToFloor);
 
 // ?debug exposes the app to the console (and to automated checks).
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__casino = { app, table, call, get floor() { return floor; }, get bac() { return bacView; }, get bj() { return bjView; } };
+  window.__casino = { app, table, call, get floor() { return floor; }, get bac() { return bacView; }, get bj() { return bjView; }, get slots() { return slotsView; } };
 }
 
 initLanding();

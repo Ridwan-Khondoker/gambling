@@ -1,8 +1,9 @@
 /* Which screen is up: the casino floor, or the table you are sitting at. */
-body[data-view="floor"] :is(#stage, #bacStage, #bjStage),
-body[data-view="roulette"] :is(#floorStage, #bacStage, #bjStage),
-body[data-view="baccarat"] :is(#floorStage, #stage, #bjStage),
-body[data-view="blackjack"] :is(#floorStage, #stage, #bacStage) { display: none; }
+body[data-view="floor"] :is(#stage, #bacStage, #bjStage, #slStage),
+body[data-view="roulette"] :is(#floorStage, #bacStage, #bjStage, #slStage),
+body[data-view="baccarat"] :is(#floorStage, #stage, #bjStage, #slStage),
+body[data-view="blackjack"] :is(#floorStage, #stage, #bacStage, #slStage),
+body[data-view="slots"] :is(#floorStage, #stage, #bacStage, #bjStage) { display: none; }
 .table-area.enter { animation: stageIn .55s ease both; }
 @keyframes stageIn { from { opacity: 0; } }
 
@@ -35,9 +36,10 @@ body:not([data-view="floor"]) .floor-btn { display: inline-flex; }
 }
 
 /* The rules dialog shows the game you are playing (all of them on the floor). */
-body[data-view="roulette"] .rules-part:is([data-rules="baccarat"], [data-rules="blackjack"]),
-body[data-view="baccarat"] .rules-part:is([data-rules="roulette"], [data-rules="blackjack"]),
-body[data-view="blackjack"] .rules-part:is([data-rules="roulette"], [data-rules="baccarat"]) { display: none; }
+body[data-view="roulette"] .rules-part:is([data-rules="baccarat"], [data-rules="blackjack"], [data-rules="slots"]),
+body[data-view="baccarat"] .rules-part:is([data-rules="roulette"], [data-rules="blackjack"], [data-rules="slots"]),
+body[data-view="blackjack"] .rules-part:is([data-rules="roulette"], [data-rules="baccarat"], [data-rules="slots"]),
+body[data-view="slots"] .rules-part:is([data-rules="roulette"], [data-rules="baccarat"], [data-rules="blackjack"]) { display: none; }
 .rules-part h3 { margin: 18px 0 4px; font-family: var(--serif); font-size: 22px; color: var(--gold-2); }
 .rules-part h3 small { font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; }
 .payouts td small { color: var(--muted); font-size: 11px; }

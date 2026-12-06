@@ -233,7 +233,7 @@ test('leaving the table hands back open bets; moving tables refunds roulette chi
   assert.equal(room.baccarat.bets.length, 0);
   assert.equal(a.at, null);
   assert.equal(room.baccarat.paused, true, 'nobody left at the table');
-  assert.throws(() => room.sit(a.id, 'slots'), /not open yet/);
+  assert.throws(() => room.sit(a.id, 'craps'), /not open yet/);
   room.destroy();
 });
 

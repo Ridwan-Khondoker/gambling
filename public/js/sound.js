@@ -477,6 +477,93 @@ export const sound = {
     osc(b, t + 0.11, 2350, 0.3, { gain: 0.02 });
   },
 
+  // ---------------------------------------------------------------- slot machines
+
+  /** The lever: a ratchet as it comes down, then the spring as it lets go. */
+  lever(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.12);
+    for (let i = 0; i < 5; i++) clack(b, t + i * 0.035, 0.07 - i * 0.008, 0.55);
+    osc(b, t + 0.2, 180, 0.16, { type: 'triangle', gain: 0.1, glide: 90 });
+    burst(b, t + 0.2, 0.25, { freq: 900, sweep: 2400, q: 3, gain: 0.05 });
+  },
+
+  /** The reels let go: a motor spinning up under a soft whoosh. */
+  reelStart(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.1);
+    burst(b, t, 0.5, { buffer: pink, freq: 300, sweep: 1400, q: 1.2, gain: 0.09, attack: 0.05 });
+    osc(b, t, 70, 0.4, { type: 'triangle', gain: 0.08, glide: 140 });
+  },
+
+  /** One symbol going past the window: a light plastic click. */
+  reelTick(pan = 0, level = 0.5) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.04);
+    const g = 0.025 + 0.04 * clamp(level, 0, 1);
+    osc(b, t, rand(1700, 1900), 0.012, { gain: g });
+    burst(b, t, 0.008, { type: 'bandpass', freq: 2600, q: 1.5, gain: g * 1.4 });
+  },
+
+  /** A reel lands: a soft thunk, a little higher for each reel along. */
+  reelStop(i = 0, pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.1);
+    osc(b, t, 150 + i * 12, 0.11, { type: 'triangle', gain: 0.22, glide: 70 });
+    osc(b, t, 620 + i * 40, 0.05, { gain: 0.05 });
+    burst(b, t, 0.03, { type: 'lowpass', freq: 1400, q: 0.8, gain: 0.18 });
+  },
+
+  /** A star has landed: a bright two-note sparkle. */
+  star(n = 1, pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.35);
+    const base = [1319, 1568, 1760, 2093, 2349][clamp(n - 1, 0, 4)];
+    osc(b, t, base, 0.35, { type: 'triangle', gain: 0.08 });
+    osc(b, t + 0.07, base * 1.5, 0.45, { type: 'triangle', gain: 0.06 });
+    osc(b, t + 0.07, base * 3, 0.25, { gain: 0.015 });
+  },
+
+  /** Two stars down and a reel still turning: a rising hum while it slows. */
+  anticipation(seconds = 1, pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(pan, 0.3);
+    osc(b, t, 330, seconds, { type: 'sawtooth', gain: 0.018, attack: 0.15, glide: 660 });
+    osc(b, t, 495, seconds, { type: 'triangle', gain: 0.03, attack: 0.15, glide: 990 });
+  },
+
+  /** A win counting up on the meter: quick ascending pips for `seconds`. */
+  countUp(seconds = 1, level = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(0, 0.2);
+    const n = Math.max(3, Math.round(seconds * 16));
+    const scale = [1047, 1175, 1319, 1568, 1760, 2093, 2349, 2637];
+    for (let i = 0; i < n; i++) {
+      const f = scale[(i + level * 2) % scale.length] * (i % 16 >= 8 ? 2 : 1);
+      osc(b, t + (i * seconds) / n, f, 0.06, { type: 'square', gain: 0.012 });
+      osc(b, t + (i * seconds) / n, f, 0.09, { type: 'triangle', gain: 0.03 });
+    }
+  },
+
+  /** Free spins: a run up the scale and a shimmer. */
+  freeSpins() {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(0, 0.45);
+    [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => {
+      osc(b, t + i * 0.07, f, 0.5, { type: 'triangle', gain: 0.07 });
+      osc(b, t + i * 0.07, f * 2, 0.3, { gain: 0.015 });
+    });
+    for (let i = 0; i < 18; i++) osc(b, t + 0.5 + Math.random() * 0.9, rand(2600, 4200), 0.2, { gain: 0.02 });
+  },
+
   /** Chat / request notification. */
   ping() {
     if (!live()) return;

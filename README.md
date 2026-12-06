@@ -1,12 +1,12 @@
 # The Back Room — a multiplayer casino
 
-A private casino for you and your friends: a 3D casino floor with roulette, baccarat and blackjack tables, one shared bank of chips, and chat for the whole room. Play chips only: no real money and no cash-out.
+A private casino for you and your friends: a 3D casino floor with roulette, baccarat and blackjack tables and a bank of slot machines, one shared bank of chips, and chat for the whole room. Play chips only: no real money and no cash-out.
 
 ## What's in it
 
 - **Rooms.** Open a room and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per room, sharing one chat and one log.
 - **One bankroll for every game.** Each player starts with 10,000 chips, and that one balance is good at every table: win at baccarat, bet it at blackjack or roulette. It shows in the top bar on every screen, in each table's balance box and in the players list, and they all move together. There is nothing to convert.
-- **The casino floor.** After you join, you land on the floor: a lamp-lit room with the tables, a bar and a row of slot machines. Point at a table (or tap it on a phone) and it lights up with a plate showing who is playing, the countdown and the last results. Click again to sit down and the camera flies you into your seat. The **Casino floor** button in the top bar takes you back. Roulette, baccarat and blackjack are open; the slots are marked *Coming soon*.
+- **The casino floor.** After you join, you land on the floor: a lamp-lit room with the tables, a bar and a row of slot machines. Point at a table (or tap it on a phone) and it lights up with a plate showing who is playing, the countdown and the last results. Click again to sit down and the camera flies you into your seat. The **Casino floor** button in the top bar takes you back. Roulette, baccarat, blackjack and the slots are all open.
 - **One table at a time.** Each table runs its own rounds. You sit at one table at a time, and leaving a table during betting hands back any bets you have not played yet. Others' avatars show where they are sitting, on the floor and at the table.
 - **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the room, or reset everyone.
 
@@ -64,12 +64,36 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 - **Your move.** When it is your turn, your hand's circle pulses, the clock at the top counts down your 15 seconds, and a bar comes up with **Hit**, **Stand**, **Double** and **Split** (keys <kbd>H</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, <kbd>P</kbd>); Double and Split grey out when you can't. When the dealer shows an ace you get **Take it** / **No thanks** for insurance (<kbd>Y</kbd> / <kbd>N</kbd>). Other players' turns show their name on the clock and a glow on their tag.
 - **The call.** At the end of each round: the dealer's total (or bust, or blackjack), how your hand or hands did, and your net win or loss. The top left keeps the dealer's last rounds (green for a bust, red for a blackjack) with bust and blackjack counts.
 
+### Slots
+
+- **A bank of four machines.** Each is named for a cocktail (*Jack Rose*, *Bee's Knees*, *Blue Moon* and *Aviation*) and played by one person at a time; they fill from the middle of the bank, and an offline player gives up their machine when someone needs it. The machines all share the same reels and pays; only the name and the lights differ. Everyone in the room sees the other machines' reels and big wins.
+- **Five reels, three rows, ten lines.** Each reel is a strip of 32 stops, and the server picks one stop per reel with `crypto.randomInt`. The bet is per spin (10, 20, 50, 100, 200, 500, 1K, 2K or 5K, within the room's min and max bet) and is spread evenly over the ten lines, so a *line bet* is a tenth of it. The spin is settled the moment it is made; the reels then spin to where the server stopped them.
+- **Lines pay left to right**, starting on the first reel: three, four or five of a symbol in a row along any of the ten lines. Every line is paid, and each line pays its best run.
+
+  | Symbol | 3 in a row | 4 in a row | 5 in a row |
+  |---|---|---|---|
+  | Seven | 50 | 250 | 1,000 |
+  | Diamond | 30 | 120 | 500 |
+  | Bar | 20 | 75 | 250 |
+  | Horseshoe | 15 | 50 | 175 |
+  | Bell | 10 | 35 | 125 |
+  | Plum | 8 | 25 | 80 |
+  | Cherries, Lemon | 5 | 20 | 60 |
+
+  (in line bets: five sevens on a 100 bet pay 10,000)
+- **The key is wild.** It turns up on reels 2, 3 and 4 only, and stands in for any symbol except the star.
+- **Stars pay anywhere** in the window: 3 stars pay twice the bet, 4 pay 10 times, 5 pay 50 times, and they start **free spins**: 8, 12 or 20 of them, at the bet that won them. Free spins cost nothing and every win in them pays double. Stars during free spins add more spins. Free spins come up about once in 140 spins.
+- **The return.** Worked out exactly from the reel strips (`theory()` in `slots-rules.js`), the machines pay back about **96.1%** of what goes in over the long run: about 85.4% from ordinary spins and 10.6% from free spins. A test runs 200,000 seeded spins and checks they agree.
+- **At the machine.** The camera stands in front of your machine, with its neighbours on either side. Press **Spin** (or <kbd>Space</kbd>, or pull the lever); press it again while the reels turn to stop them sooner. <kbd>+</kbd> and <kbd>-</kbd> change the bet, and **Paytable** (<kbd>P</kbd>) shows every pay worked out at your bet, with the ten lines drawn out. The reels stop left to right, and when two stars are already showing the next reel spins a little longer. Winning lines light up one at a time with what each paid. Wins of 10, 30 and 100 times the bet get a *Big*, *Huge* or *Massive* win banner, a count-up and a shower of coins. Your balance waits for the reels to stop before it shows the win.
+- **Free spins and auto play.** Free spins play themselves, counting down on the machine and at the top of the screen, and end with what they paid in total. **Auto** plays 10, 25, 50 or 100 spins in a row; it stops on a win of 50 times the bet or more, when you run short of chips, or when you press it again.
+- **Leaving.** Free spins wait for you if you lose your connection. If you leave the bank with some still to play (another table, the floor, or the room), they are played out at once and paid to your chips.
+
 ### Everywhere
 
 - **Room rules the host can change:**
   - betting window length (10–60 seconds; every table)
   - starting chips (10,000 by default)
-  - min and max bet per spot (per hand at blackjack)
+  - min and max bet per spot (per hand at blackjack; per spin at the slots)
   - *La Partage* for roulette (even-money bets get half back when zero hits)
 - **Live room.** You see other players' chips appear in their colour. There's chat with quick reactions, a log of every round at every table, and the players list shows who is at which table.
 - **Phones and tablets.** In portrait the floor pans between tables with edge tabs, and each table frames the camera on your own seat. Drag, tap to bet, hold to take back. If the device struggles, the resolution steps down automatically to keep it smooth.
@@ -81,7 +105,7 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 ```bash
 npm install
 npm start            # http://localhost:3000
-npm test             # engine unit tests (roulette, baccarat and blackjack: payouts, drawing rules, turns, seating, host powers)
+npm test             # engine unit tests (roulette, baccarat, blackjack and slots: payouts, drawing rules, turns, seating, host powers)
 ```
 
 ## Deploy
@@ -97,17 +121,23 @@ server/index.js          HTTP + Socket.IO wiring, rooms registry, rate limiting
 server/room.js           the room: players, chips, seating, host powers, roulette engine
 server/baccarat.js       baccarat engine: shoe, betting, coup steps, settlement
 server/blackjack.js      blackjack engine: shoe, betting, deal, insurance, turns, dealer, settlement
+server/slots.js          slot machines: spins, free spins, playing out on leaving, notable wins
 server/errors.js         friendly game errors
 public/js/bets.js        roulette rules: wheel order, bet table, payouts (server and browser)
 public/js/baccarat-rules.js  baccarat rules: card values, tableau, payouts (server and browser)
 public/js/blackjack-rules.js blackjack rules: hand values, splits, dealer draws, payouts (server and browser)
+public/js/slots-rules.js slot rules: reel strips, lines, pays, free spins, the exact return (server and browser)
 public/js/main.js        client app: joining, views, panels, roulette HUD
 public/js/floor.js       casino floor: table plates, seating, flights into a table
-public/js/lobby3d.js     the floor's 3D room, with live roulette, baccarat and blackjack tables
+public/js/lobby3d.js     the floor's 3D room, with live roulette, baccarat and blackjack tables and the slot bank
 public/js/baccarat-ui.js baccarat HUD: clock, scoreboard, the call, chip dock
 public/js/baccarat3d.js  baccarat 3D table: cards, chip stacks, camera, input
 public/js/blackjack-ui.js blackjack HUD: clock and turns, dealer's last rounds, the call, hand totals, Hit/Stand/Double/Split
 public/js/blackjack3d.js blackjack 3D table: dealing, splits, chip stacks, camera, input
+public/js/slots-ui.js    slots HUD: bet and spin dock, win banners and count-ups, free spins, auto play, paytable
+public/js/slots3d.js     slots 3D room: your machine and its neighbours, camera, coin showers, input
+public/js/slot-machine.js a 3D slot machine: cabinet, spinning reel drums, win lines, meter, lever (also on the floor)
+public/js/slot-art.js    slot symbols, reel atlases, marquee signs and meters, all drawn on canvas
 public/js/casino-kit.js  shared 3D builders and table geometry: materials, cards, chips, rack, shoe, stools
 public/js/casino-textures.js  procedural textures for the floor, the baccarat and blackjack felts, and cards
 public/js/table3d.js     roulette 3D scene: table, lights, camera director, input, chips, effects
@@ -116,5 +146,5 @@ public/js/chips3d.js     3D chip meshes and stacks
 public/js/layout.js      roulette betting layout geometry and hit-testing
 public/js/textures.js    roulette procedural textures (felt, wood, rotor, chips)
 public/js/sound.js       synthesized sound engine
-test/                    node:test suites for each engine (test/blackjack.test.js for blackjack)
+test/                    node:test suites for each engine (test/blackjack.test.js for blackjack, test/slots.test.js for slots)
 ```

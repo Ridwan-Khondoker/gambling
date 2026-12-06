@@ -10,7 +10,9 @@ import * as LY from './layout.js';
 import { Wheel3D } from './wheel3d.js';
 import { ChipKit } from './chips3d.js';
 import { drawFelt, makeCanvas, carpetCanvas, glowCanvas } from './textures.js';
-import { blackjackFelt, baccaratFelt, wallCanvas, signCanvas, plaqueCanvas, slotScreen, beamCanvas, runnerCanvas } from './casino-textures.js';
+import { blackjackFelt, baccaratFelt, wallCanvas, signCanvas, plaqueCanvas, beamCanvas, runnerCanvas } from './casino-textures.js';
+import { SlotBank, SLOT, SPIN } from './slot-machine.js';
+import { REELS, gridOf } from './slots-rules.js';
 import {
   CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, bacCardSpot,
   BJ, BJ_BOX, BJ_SEAT_ANGLES, bjPoints, bjBand, bjSeat, bjCardSpot, bjChipSpot, bjInsuranceSpot, bjDealerSpot,
@@ -165,7 +167,7 @@ export class Lobby3D {
     // the room's name, lit, over the roulette table
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 0.81),
-      new THREE.MeshBasicMaterial({ map: this.kit.tex(signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT')), transparent: true, toneMapped: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: this.kit.tex(signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT  ·  SLOTS')), transparent: true, toneMapped: false, depthWrite: false }),
     );
     sign.position.set(0, 3.32, BACK_Z + 0.02);
     scene.add(sign);
@@ -499,48 +501,11 @@ export class Lobby3D {
     group.position.set(-4.85, 0.0, -3.05);
     group.rotation.y = 0.42;
     this.scene.add(group);
-    const cab = new THREE.MeshPhysicalMaterial({ color: 0x2a0a12, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
-    const lights = [];
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Group();
-      m.position.x = (i - 1.5) * 0.7;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.6), cab);
-      base.position.y = 0.39;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.24), this.kit.darkMetal);
-      deck.position.set(0, 0.8, 0.2);
-      deck.rotation.x = 0.25;
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.92, 0.42), cab);
-      upper.position.set(0, 1.25, -0.08);
-      const bezel = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.62), this.kit.gold);
-      bezel.position.set(0, 1.3, 0.131);
-      const screenMat = new THREE.MeshBasicMaterial({ map: this.kit.tex(slotScreen(i * 13 + 5)), color: 0xb8b8b8 });
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.56), screenMat);
-      screen.position.set(0, 1.3, 0.133);
-      const topMat = new THREE.MeshBasicMaterial({ color: [0xff4a6a, 0xffc94a, 0x4ac8ff, 0xb66bff][i] });
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.4, 32, 1, false, Math.PI / 2, Math.PI), topMat);
-      top.rotation.x = Math.PI / 2;
-      top.scale.set(1, 1, 0.55);
-      top.position.set(0, 1.71, -0.08);
-      for (let b = 0; b < 3; b++) {
-        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 16), new THREE.MeshBasicMaterial({ color: [0xff5050, 0xffd040, 0x50ff90][b] }));
-        btn.position.set(-0.14 + b * 0.14, 0.835, 0.24);
-        btn.rotation.x = 0.25;
-        m.add(btn);
-      }
-      m.add(base, deck, upper, bezel, screen, top);
-      m.traverse((o) => {
-        if (o.isMesh && o.material !== screenMat && o.material !== topMat) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-      });
-      for (const mat of [screenMat, topMat]) mat.userData.base = mat.color.clone();
-      lights.push(screenMat, topMat);
-      group.add(m);
-      const s = this.kit.stool(false);
-      s.position.set(m.position.x, 0, 0.75);
-      group.add(s);
-    }
+    // the same machines as the slots screen, simpler: their reels show the real spins
+    const bank = new SlotBank(this.kit, { detail: false });
+    bank.machines.forEach((m, i) => m.snap(Array.from({ length: REELS }, (_, r) => (i * 7 + r * 5 + 3) % 32)));
+    group.add(bank.group);
+    this.slotBank = bank;
     const glow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.6, 2.4),
       new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0x3a1640, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -551,14 +516,35 @@ export class Lobby3D {
     const pool = this.floorPool(group.position.x + 0.3, group.position.z + 0.6, 4.4, 3, group.rotation.y);
     pool.material.color.set(0x3a1c40);
     pool.material.opacity = 0.5;
-    this.slotLights = lights;
+    const seats = bank.machines.map((m) => new THREE.Vector3(m.group.position.x, 1.08, SLOT.STOOL_Z));
     this.addEntry('slots', group, {
       lamp: null,
       pool,
       plate: new THREE.Vector3(0, 2.0, 0),
       shot: this.tableShot(group, 2.2, 1.5, 0),
-      seats: [],
+      seats,
     });
+  }
+
+  /** The machines' last spins: one made just now plays out, an older one just shows where it stopped. */
+  setSlots(machines, clockOffset = 0) {
+    const bank = this.slotBank;
+    if (!bank || !machines) return;
+    const now = Date.now() + clockOffset;
+    const t = performance.now() / 1000;
+    for (const rec of machines) {
+      const m = bank.machines[rec.seat];
+      const spin = rec.spin;
+      if (!m || !spin || spin.id === m.spinId) continue;
+      m.spinId = spin.id;
+      m.floorSpin = spin;
+      const age = (now - spin.at) / 1000;
+      if (age < 1.6 && this.visible) {
+        m.start(t);
+        m.pullLever(t);
+        m.plan(spin.stops, t + Math.max(0.2, SPIN.minRun - age), gridOf(spin.stops));
+      } else m.snap(spin.stops);
+    }
   }
 
   buildBar() {
@@ -627,7 +613,7 @@ export class Lobby3D {
     baccaratFelt(this.bacFelt, { a: BAC.A, r: BAC.RR, places: this.bacPlaces });
     for (const m of [this.rouletteFeltMat, this.bjFeltMat, this.bacFeltMat]) m.map.needsUpdate = true;
     this.kit.refreshCards();
-    this.sign.material.map.image = signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT');
+    this.sign.material.map.image = signCanvas('THE BACK ROOM', 'ROULETTE  ·  BLACKJACK  ·  BACCARAT  ·  SLOTS');
     this.sign.material.map.needsUpdate = true;
     this.wheel.refreshText?.();
     this.chipKit.refreshText();
@@ -1006,14 +992,12 @@ export class Lobby3D {
         e.pool.material.color.lerpColors(e.poolBase, GOLD_POOL, e.h);
       }
     }
-    if (this.slotLights) {
-      const s = this.entries.get('slots');
-      const k = 0.55 + 0.45 * s.h;
-      this.slotLights.forEach((m, i) => {
-        const flick = i % 2 ? 0.85 + 0.15 * Math.sin(now / 300 + i) : 1;
-        m.color.copy(m.userData.base).multiplyScalar(k * flick);
-      });
-    }
+    this.slotBank?.update(now / 1000, dt, {
+      stop: (m) => {
+        const spin = m.floorSpin;
+        if (spin && !m.spinning && spin.total >= spin.bet * 10) m.celebrate(1);
+      },
+    });
 
     this.renderer.render(this.scene, this.camera);
     this.opts.onFrame?.(this);

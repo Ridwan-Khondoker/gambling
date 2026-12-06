@@ -4,7 +4,8 @@
 // choosing it takes you to your seat.
 import { Lobby3D } from './lobby3d.js';
 import { cardName } from './baccarat-rules.js';
-import { formatChips, colorOf } from './bets.js';
+import { formatChips, shortChips, colorOf } from './bets.js';
+import { MACHINE_NAMES, MACHINE_COLORS, betLevels } from './slots-rules.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -14,7 +15,7 @@ export const TABLES = {
   roulette: { name: 'Roulette', blurb: 'Call where the ball lands. A single number pays 35 to 1.', seats: 5, open: true },
   baccarat: { name: 'Baccarat', blurb: 'Back the Player, the Banker or a Tie. The hand closest to 9 wins.', seats: 7, open: true, limited: true },
   blackjack: { name: 'Blackjack', blurb: 'Beat the dealer to 21 without going over. Blackjack pays 3 to 2.', seats: 7, open: true, limited: true },
-  slots: { name: 'Slots', blurb: 'A bank of machines for playing on your own.', soon: 'Coming soon' },
+  slots: { name: 'Slots', blurb: 'Four machines, five reels, ten lines. Three stars start free spins.', seats: 4, open: true, limited: true, unit: 'machines' },
 };
 
 export class Floor {
@@ -135,7 +136,7 @@ export class Floor {
       const full = t.limited && people.length >= t.seats && !mine;
       const count = people.length
         ? t.limited
-          ? `${people.length} of ${t.seats} seats taken`
+          ? `${people.length} of ${t.seats} ${t.unit ?? 'seats'} taken`
           : `${people.length} playing`
         : 'Open · be the first';
       el.querySelector('.plate-count').textContent = count;
@@ -143,9 +144,10 @@ export class Floor {
         .slice(0, 7)
         .map((p) => `<i style="--c:${p.color}" title="${esc(p.name)}" class="${p.online ? '' : 'away'}">${esc(p.name[0].toUpperCase())}</i>`)
         .join('');
-      el.querySelector('.plate-limits').textContent = limits;
+      const levels = id === 'slots' ? betLevels(state.settings) : null;
+      el.querySelector('.plate-limits').textContent = levels ? `Spins ${formatChips(levels[0])} – ${formatChips(levels.at(-1))}` : limits;
       const go = el.querySelector('.plate-go');
-      go.textContent = full ? 'Table full' : mine ? 'Back to your seat' : 'Take a seat';
+      go.textContent = full ? (id === 'slots' ? 'Every machine taken' : 'Table full') : mine ? (id === 'slots' ? 'Back to your machine' : 'Back to your seat') : id === 'slots' ? 'Pick a machine' : 'Take a seat';
       go.disabled = full;
       el.classList.toggle('full', full);
     }
@@ -174,6 +176,7 @@ export class Floor {
           }
         : null;
       this.lobby.setBaccarat(cards, [...agg.values()]);
+      this.lobby.setSlots?.(state.slots?.machines, this.ctx.clockOffset());
 
       const bj = state.blackjack;
       const of = new Map();
@@ -227,7 +230,7 @@ export class Floor {
       this.seatEls.delete(id);
     }
     const others = state.players.filter((p) => p.id !== me && p.online).length;
-    $('#floorSub').textContent = `Roulette, blackjack and baccarat are open · ${others ? `${others} ${others === 1 ? 'friend' : 'friends'} here` : 'invite friends with the room code'}`;
+    $('#floorSub').textContent = `Every table is open · ${others ? `${others} ${others === 1 ? 'friend' : 'friends'} here` : 'invite friends with the room code'}`;
     this.tick();
   }
 
@@ -273,6 +276,20 @@ export class Floor {
       .map((x) => `<i class="dmark d-${x.blackjack ? 'bj' : x.bust ? 'bust' : 'stand'}">${x.blackjack ? 'BJ' : x.dealer}</i>`)
       .join('');
     this.setStatus('blackjack', j, marks);
+    // slots: the latest big win on the bank, and which machines are in use
+    const sl = state.slots;
+    if (sl) {
+      const top = sl.recent?.[0];
+      const busy = sl.machines.filter((m) => m.playerId).length;
+      let s;
+      if (top && now - top.at < 15 * 60 * 1000) s = `${top.name} won ${shortChips(top.amount)} on ${MACHINE_NAMES[top.seat]}${top.kind === 'free' ? ' free spins' : ''}`;
+      else if (busy) s = `${busy} ${busy === 1 ? 'machine' : 'machines'} in play`;
+      else s = 'Every machine free';
+      const dots = sl.machines
+        .map((m) => `<i class="smark${m.playerId ? ' on' : ''}" style="--c:${MACHINE_COLORS[m.seat]}" title="${esc(MACHINE_NAMES[m.seat])}${m.playerId ? '' : ' · free'}"></i>`)
+        .join('');
+      this.setStatus('slots', s, dots);
+    }
   }
 
   setStatus(id, text, trail) {
@@ -290,6 +307,7 @@ export class Floor {
   onFrame(lb) {
     if (!this.active) return;
     const { w, h } = lb.size;
+    const edges = { left: [], right: [] };
     for (const [id, el] of this.plateEls) {
       const e = lb.entries.get(id);
       const s = lb.screenOf(id, e.plate);
@@ -297,8 +315,13 @@ export class Floor {
       const side = lb.portrait && !TABLES[id].soon ? (s.x < 24 ? 'left' : s.x > w - 24 ? 'right' : '') : '';
       el.classList.toggle('edge', !!side);
       el.dataset.side = side;
-      if (side) place(el, side === 'left' ? 8 : w - 8, h * 0.7, 0, lb);
+      if (side) edges[side].push({ el, far: side === 'left' ? -s.x : s.x - w });
       else place(el, s.x, s.y, s.z, lb);
+    }
+    // tabs on the same side stack upwards, the nearest table lowest
+    for (const side of ['left', 'right']) {
+      edges[side].sort((a, b) => a.far - b.far);
+      edges[side].forEach((t, i) => place(t.el, side === 'left' ? 8 : w - 8, h * 0.7 - i * 46, 0, lb));
     }
     for (const t of this.seatEls.values()) {
       const e = lb.entries.get(t.table);

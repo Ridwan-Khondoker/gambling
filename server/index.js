@@ -199,6 +199,7 @@ io.on('connection', (socket) => {
   on('bj:x2', (_, room, me) => room.blackjack.doubleBet(me));
   on('bj:action', ({ action }, room, me) => room.blackjack.act(me, String(action ?? '')));
   on('bj:insurance', ({ take }, room, me) => room.blackjack.takeInsurance(me, take === true));
+  on('slots:spin', ({ bet }, room, me) => room.slots.spin(me, bet));
   on('chips:request', ({ amount }, room, me) => room.requestChips(me, amount));
   on('chat:send', ({ text }, room, me) => room.sendChat(me, text));
 
