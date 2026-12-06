@@ -191,6 +191,7 @@
               <button id="bacClear" class="btn btn-ghost btn-sm">Clear</button>
               <button id="bacRebet" class="btn btn-ghost btn-sm" title="Repeat last coup (R)">Rebet</button>
               <button id="bacDouble" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
+              <button id="bacSkip" class="btn btn-gold btn-sm skip-btn"><b>Skip</b><small>deal now</small></button>
             </div>
           </div>
         </div>
@@ -232,6 +233,7 @@
               <button id="bjClear" class="btn btn-ghost btn-sm">Clear</button>
               <button id="bjRebet" class="btn btn-ghost btn-sm" title="Repeat last round's bet (R)">Rebet</button>
               <button id="bjX2" class="btn btn-ghost btn-sm" title="Double your bet (D)">×2</button>
+              <button id="bjSkip" class="btn btn-gold btn-sm skip-btn"><b>Skip</b><small>deal now</small></button>
             </div>
           </div>
           <div id="bjPlay" class="bj-bar bj-play" role="group" aria-label="Your move">
@@ -367,7 +369,7 @@
       </header>
       <div class="settings-grid">
         <label class="field">
-          <span>Betting window</span>
+          <span>Roulette betting window</span>
           <select name="betTime">
             <option value="10">10 seconds</option>
             <option value="15">15 seconds</option>
@@ -377,20 +379,19 @@
             <option value="45">45 seconds</option>
             <option value="60">60 seconds</option>
           </select>
-          <small>Roulette and blackjack. The clock never stops: when it hits zero the wheel spins or the cards come out, and a new window opens after the result. Applies from the next round.</small>
+          <small>The clock never stops: when it hits zero the wheel spins, and a new window opens after the result. Applies from the next round.</small>
         </label>
         <label class="field">
-          <span>Baccarat betting window</span>
-          <select name="bacBetTime">
+          <span>Baccarat and blackjack betting window</span>
+          <select name="cardBetTime">
+            <option value="5">5 seconds</option>
             <option value="8">8 seconds</option>
             <option value="10">10 seconds</option>
-            <option value="12">12 seconds</option>
             <option value="15">15 seconds</option>
             <option value="20">20 seconds</option>
-            <option value="25">25 seconds</option>
             <option value="30">30 seconds</option>
           </select>
-          <small>A coup is quick, so baccarat keeps its own clock. Applies from the next coup.</small>
+          <small>Players can cut it short with Skip: alone it deals at once, together once everyone at the table has pressed it. Applies from the next round.</small>
         </label>
         <label class="field">
           <span>Starting chips for new players</span>
@@ -471,6 +472,7 @@
       <h3>Baccarat <small>Punto banco · eight decks</small></h3>
       <ol class="howto">
         <li>Everyone bets on the same two hands: the <b>Player</b> or the <b>Banker</b> (whichever ends closer to 9), or a <b>Tie</b>. Bet in the boxes of your own place at the table, nearest you.</li>
+        <li>You have 10 seconds to bet. Press <b>Skip</b> (or <kbd>Enter</kbd>) to deal sooner: on your own it deals at once; with others at the table, once everyone has pressed it.</li>
         <li>When the clock runs out the dealer deals two cards each, face down, and turns them: Player first, then Banker.</li>
         <li>Cards count their pips; tens and faces count 0, aces 1. Only the last digit of the total counts, so 7 + 8 is 5.</li>
         <li>A total of 8 or 9 on two cards is a <b>natural</b>: nobody draws. Otherwise the Player draws a third card on 0–5, and the Banker draws or stands by the standard table, which depends on the Player's third card. It all happens automatically.</li>
@@ -488,7 +490,7 @@
       <section class="rules-part" data-rules="blackjack">
       <h3>Blackjack <small>Six decks · dealer stands on all 17s</small></h3>
       <ol class="howto">
-        <li>Put chips in your betting circle while the clock runs. Click the circle to add the chip you picked; right-click (or hold on a phone) takes the last one back.</li>
+        <li>Put chips in your betting circle while the clock runs (10 seconds). Click the circle to add the chip you picked; right-click (or hold on a phone) takes the last one back. <b>Skip</b> (or <kbd>Enter</kbd>) deals sooner: on your own at once; with others at the table, once everyone has pressed it.</li>
         <li>Everyone gets two cards face up. The dealer gets one face up and one face down. Cards count their pips, tens and faces count 10, and an ace counts 11 or 1, whichever is better. A hand with an ace counted as 11 is <b>soft</b> (shown as 7/17).</li>
         <li>On your turn, beat the dealer's hand without going over 21. <b>Hit</b> takes a card, <b>Stand</b> keeps what you have, <b>Double</b> doubles your bet for exactly one more card, and <b>Split</b> turns a pair into two hands with a bet each (up to four hands; split aces get one card each). You have 15 seconds per move; when the time runs out, you stand.</li>
         <li>When the dealer shows an ace you can take <b>insurance</b> for half your bet. The dealer checks under an ace or a ten for blackjack; if it is there, the round ends at once.</li>

@@ -319,6 +319,15 @@ body.on-wheel .table-area::after { opacity: 1; }
 .tray-chip.selected { transform: translateY(-8px) scale(1.06); filter: drop-shadow(0 0 10px rgba(243,221,155,.85)) drop-shadow(0 6px 6px rgba(0,0,0,.5)); }
 .tray-chip.cant { opacity: .3; filter: grayscale(.8); }
 .actions { grid-area: actions; display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
+.actions:has(.skip-btn) { grid-template-columns: repeat(2, auto) auto; }
+/* Skip, at the card tables: closes the betting window early */
+.skip-btn {
+  grid-column: 3; grid-row: 1 / span 2; display: grid; place-content: center; justify-items: center; gap: 2px;
+  min-width: 92px; padding: 6px 14px; border-radius: 14px; line-height: 1.1;
+}
+.skip-btn b { font-size: 15px; letter-spacing: .05em; }
+.skip-btn small { font-size: 10.5px; font-weight: 600; opacity: .78; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.skip-btn.on, .skip-btn.on:hover:not(:disabled) { background: linear-gradient(180deg, #8ff0bd, #3fbf7c 55%, #2a8f5a); border-color: #b8ffd8; color: #032112; }
 /* Bets closed: the dock drops off the bottom of the screen; it comes back up, chips one by one, for the next round. */
 .controls.stowed .dock {
   transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none;
@@ -581,6 +590,10 @@ body.on-wheel .table-area::after { opacity: 1; }
 .table-area.compact .chip-tray::-webkit-scrollbar { display: none; }
 .table-area.compact .actions { grid-template-columns: repeat(4, 1fr); }
 .table-area.compact .actions .btn-sm { padding: 6px 8px; font-size: 12.5px; }
+.table-area.compact .actions:has(.skip-btn) { grid-template-columns: repeat(4, 1fr) 1.35fr; }
+.table-area.compact .skip-btn { grid-column: 5; grid-row: 1; min-width: 0; padding: 3px 6px; border-radius: 10px; }
+.table-area.compact .skip-btn b { font-size: 13px; }
+.table-area.compact .skip-btn small { font-size: 9.5px; max-width: 100%; }
 
 /* Phones on their side: one compact row for the dock */
 @media (min-width: 600px) and (max-height: 500px) {
@@ -588,6 +601,8 @@ body.on-wheel .table-area::after { opacity: 1; }
   .table-area.compact .hover-info { display: none; }
   .table-area.compact .actions { grid-template-columns: repeat(2, auto); gap: 4px; }
   .table-area.compact .actions .btn-sm { padding: 4px 10px; }
+  .table-area.compact .actions:has(.skip-btn) { grid-template-columns: repeat(2, auto) auto; }
+  .table-area.compact .skip-btn { grid-column: 3; grid-row: 1 / span 2; }
   .table-area.compact .chip-tray { padding: 6px 2px 0; }
   .table-area.compact .tray-chip svg, .table-area.compact .tray-chip img { width: 40px; height: 40px; }
 }

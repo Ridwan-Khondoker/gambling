@@ -2,14 +2,15 @@ import crypto from 'node:crypto';
 import { formatChips } from '../public/js/bets.js';
 import { RANKS, SUITS, DECKS, SEATS, BAC_BETS, playHand, bacReturn, handTotal, cardValue } from '../public/js/baccarat-rules.js';
 import { fail as failWith } from './errors.js';
+import { SkipVote } from './skip.js';
 
 export { SEATS };
 
-// A coup: betting (settings.bacBetTime) -> dealing (cards out face down, then
+// A coup: betting (settings.cardBetTime, or sooner if everyone skips) -> dealing (cards out face down, then
 // turned: Player's two, Banker's two, any third cards) -> results (losing
 // bets swept) -> payout (winners paid) -> betting ...
 export const BAC_TIMINGS = {
-  betMs: null, // test override; normally settings.bacBetTime seconds
+  betMs: null, // test override; normally settings.cardBetTime seconds
   dealMs: 1600, // four cards slide out of the shoe; then the Player's are turned
   revealMs: 1200, // until the Banker's are turned
   drawMs: 1100, // a third card comes out
@@ -57,6 +58,7 @@ export class BaccaratTable {
     this.lastHand = null;
     this.history = [];
     this.timer = null;
+    this.skips = new SkipVote(room, 'baccarat');
   }
 
   // ---------------------------------------------------------------- shoe
@@ -80,7 +82,7 @@ export class BaccaratTable {
   // ---------------------------------------------------------------- betting
 
   get betMs() {
-    return this.timings.betMs ?? (this.room.settings.bacBetTime ?? this.room.settings.betTime) * 1000;
+    return this.timings.betMs ?? (this.room.settings.cardBetTime ?? this.room.settings.betTime) * 1000;
   }
 
   seated(playerId) {
@@ -218,6 +220,7 @@ export class BaccaratTable {
     this.paused = false;
     this.hand = null;
     this.pending = null;
+    this.skips.clear();
     this.setPhase('betting', this.betMs);
     this.schedule(this.betMs, () => this.startDeal());
   }
@@ -227,11 +230,29 @@ export class BaccaratTable {
     if (this.paused || this.phase !== 'betting') return;
     clearTimeout(this.timer);
     this.paused = true;
+    this.skips.clear();
     this.setPhase('betting', null);
+  }
+
+  /** Skip the rest of the betting window (or take that back with on = false). */
+  skip(playerId, on = true) {
+    this.seated(playerId);
+    if (this.phase !== 'betting' || this.paused) failWith('Betting is closed — wait for the next coup.');
+    this.skips.set(playerId, on);
+    this.checkSkip();
+    this.room.touch();
+  }
+
+  /** Deal now if everyone at the table has asked to skip (also after someone leaves or drops). */
+  checkSkip() {
+    if (this.phase !== 'betting' || this.paused || !this.skips.ids.size || !this.skips.agreed()) return;
+    clearTimeout(this.timer);
+    this.startDeal();
   }
 
   startDeal() {
     if (this.phase !== 'betting') return;
+    this.skips.clear();
     if (!this.stacked?.length && this.shoe.length < 20) this.newShoe();
     const coup = playHand(() => this.draw());
     const T = this.timings;
@@ -392,6 +413,7 @@ export class BaccaratTable {
       // cards of this coup still to come out count as in the shoe (the coup is drawn whole at the start)
       shoe: { no: this.shoeNo, left: this.shoe.length + this.undealt() },
       bets: this.bets.map(({ id, playerId, key, amount }) => ({ id, playerId, key, amount })),
+      skips: this.skips.list(),
       hand: this.hand,
       lastHand: this.lastHand && { ...this.lastHand },
       history: this.history.slice(0, 60),

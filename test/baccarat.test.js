@@ -244,21 +244,63 @@ test('a fresh shoe burns its first card and as many more as it counts', () => {
   room.destroy();
 });
 
-test('baccarat keeps its own betting window: 12 seconds by default, set by the host', () => {
+test('the card tables share a 10-second betting window, set by the host; roulette keeps its own', () => {
   const room = new Room('BACC2', { timings: { hostGraceMs: 50 } });
   const a = room.addPlayer('A');
+  const b = room.addPlayer('B');
   room.connect(a.id);
-  assert.equal(room.settings.betTime, 25, 'roulette and blackjack keep theirs');
+  room.connect(b.id);
+  assert.equal(room.settings.betTime, 25, 'roulette');
   room.sit(a.id, 'baccarat');
-  const bac = room.baccarat;
-  assert.equal(bac.phase, 'betting');
-  assert.equal(bac.phaseEndsAt - bac.phaseStartedAt, 12_000);
-  room.updateSettings(room.hostId, { bacBetTime: 20 });
-  assert.equal(room.settings.bacBetTime, 20);
+  room.sit(b.id, 'blackjack');
+  const len = (t) => t.phaseEndsAt - t.phaseStartedAt;
+  assert.equal(len(room.baccarat), 10_000);
+  assert.equal(len(room.blackjack), 10_000);
+  room.updateSettings(room.hostId, { cardBetTime: 20 });
+  assert.equal(room.settings.cardBetTime, 20);
   assert.equal(room.settings.betTime, 25);
   room.sit(a.id, null);
   room.sit(a.id, 'baccarat');
-  assert.equal(bac.phaseEndsAt - bac.phaseStartedAt, 20_000, 'from the next window');
+  assert.equal(len(room.baccarat), 20_000, 'from the next window');
+  room.destroy();
+});
+
+test('skip: alone, the coup is dealt at once; together, once everyone at the table has pressed it', async () => {
+  const room = new Room('BACC4', { timings: { hostGraceMs: 50 }, baccarat: { timings: { ...BAC_FAST, betMs: 60_000 } } });
+  const a = room.addPlayer('A');
+  const b = room.addPlayer('B');
+  const c2 = room.addPlayer('C');
+  for (const p of [a, b, c2]) room.connect(p.id);
+  const bac = room.baccarat;
+  assert.throws(() => bac.skip(a.id), /Take a seat/);
+  room.sit(a.id, 'baccarat');
+  assert.equal(bac.phase, 'betting');
+  bac.skip(a.id);
+  assert.equal(bac.phase, 'dealing', 'on your own, at once');
+  await until(() => bac.phase === 'betting' && !bac.paused);
+  assert.deepEqual(bac.skips.list(), [], 'a fresh window starts with nobody skipping');
+
+  room.sit(b.id, 'baccarat');
+  room.sit(c2.id, 'roulette');
+  bac.skip(a.id);
+  assert.equal(bac.phase, 'betting', 'B has not pressed it');
+  assert.deepEqual(room.snapshot().baccarat.skips, [a.id], 'everyone can see who is waiting');
+  bac.skip(a.id, false);
+  bac.skip(b.id);
+  assert.equal(bac.phase, 'betting', 'A took theirs back');
+  bac.skip(a.id);
+  assert.equal(bac.phase, 'dealing', 'both pressed it');
+  await until(() => bac.phase === 'betting' && !bac.paused);
+
+  // the one who had not pressed it walks away (or drops): the rest have all asked
+  bac.skip(b.id);
+  room.sit(a.id, null);
+  assert.equal(bac.phase, 'dealing');
+  await until(() => bac.phase === 'betting' && !bac.paused);
+  room.sit(a.id, 'baccarat');
+  bac.skip(a.id);
+  room.disconnect(b.id);
+  assert.equal(bac.phase, 'dealing', 'an offline player has no say');
   room.destroy();
 });
 

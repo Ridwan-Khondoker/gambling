@@ -4,6 +4,7 @@
 import { Baccarat3D } from './baccarat3d.js';
 import { BAC_BETS, bacReturn, bacDiscards } from './baccarat-rules.js';
 import { formatChips, shortChips } from './bets.js';
+import { renderSkip } from './skip-ui.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -66,6 +67,10 @@ export class BaccaratView {
     });
     $('#bacRebet').addEventListener('click', () => ctx.call('bac:rebet'));
     $('#bacDouble').addEventListener('click', () => ctx.call('bac:double'));
+    $('#bacSkip').addEventListener('click', (e) => {
+      ctx.sound.chip(true);
+      ctx.call('bac:skip', { on: !e.currentTarget.dataset.on });
+    });
 
     const ro = new ResizeObserver(() => this.fit());
     ro.observe(this.stage);
@@ -245,6 +250,7 @@ export class BaccaratView {
     $('#bacClear').disabled = !betting || !mine;
     $('#bacRebet').disabled = !betting || !bac.canRebet.includes(this.ctx.me());
     $('#bacDouble').disabled = !betting || !mine || me.chips < me.onBac;
+    renderSkip($('#bacSkip'), { table: 'baccarat', t: bac, players: this.ctx.players(), me: this.ctx.me(), seated: this.mySeat() !== null });
     const stowed = bac.phase !== 'betting';
     const c = this.el.controls;
     if (c.classList.contains('stowed') !== stowed) {

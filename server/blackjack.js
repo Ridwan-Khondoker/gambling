@@ -17,15 +17,16 @@ import {
   insuranceReturn,
 } from '../public/js/blackjack-rules.js';
 import { fail as failWith } from './errors.js';
+import { SkipVote } from './skip.js';
 
 export { SEATS };
 
-// A round: betting (settings.betTime) -> dealing (two cards each, the dealer's
+// A round: betting (settings.cardBetTime, or sooner if everyone skips) -> dealing (two cards each, the dealer's
 // second face down) -> insurance (only under a dealer ace) -> playing (each hand
 // in turn, first base first) -> dealer (hole card turned, draws to 17) ->
 // results (losing bets swept) -> payout (winners paid) -> betting ...
 export const BJ_TIMINGS = {
-  betMs: null, // test override; normally settings.betTime seconds
+  betMs: null, // test override; normally settings.cardBetTime seconds
   cardMs: 450, // between cards while dealing
   insuranceMs: 8000,
   peekMs: 1200, // the dealer checks under an ace or a ten
@@ -34,8 +35,8 @@ export const BJ_TIMINGS = {
   gapMs: 700, // after a hand is done, before the next one's turn
   dealerCardMs: 900,
   settleMs: 1000,
-  resultsMs: 5000,
-  payoutMs: 3000,
+  resultsMs: 3500,
+  payoutMs: 2500,
 };
 
 const RESHUFFLE_AT = 60; // cards left in the shoe before a round: a fresh shoe below this
@@ -79,6 +80,7 @@ export class BlackjackTable {
     this.lastRound = null;
     this.history = [];
     this.voidRound = null; // the host reset everyone mid-round: that round pays nothing
+    this.skips = new SkipVote(room, 'blackjack');
     this.timer = null;
   }
 
@@ -99,7 +101,7 @@ export class BlackjackTable {
   // ---------------------------------------------------------------- betting
 
   get betMs() {
-    return this.timings.betMs ?? this.room.settings.betTime * 1000;
+    return this.timings.betMs ?? (this.room.settings.cardBetTime ?? this.room.settings.betTime) * 1000;
   }
 
   seated(playerId) {
@@ -225,6 +227,7 @@ export class BlackjackTable {
 
   startBetting() {
     this.paused = false;
+    this.skips.clear();
     this.hands = [];
     this.dealer = null;
     this.insurance = null;
@@ -238,7 +241,25 @@ export class BlackjackTable {
     if (this.paused || this.phase !== 'betting') return;
     clearTimeout(this.timer);
     this.paused = true;
+    this.skips.clear();
     this.setPhase('betting', null);
+  }
+
+  /** Skip the rest of the betting window (or take that back with on = false). */
+  skip(playerId, on = true) {
+    this.seated(playerId);
+    if (this.phase !== 'betting' || this.paused) failWith('Betting is closed — wait for the next round.');
+    if (on && !this.bets.length) failWith('Nobody has bet yet — put chips in your circle first.');
+    this.skips.set(playerId, on);
+    this.checkSkip();
+    this.room.touch();
+  }
+
+  /** Deal now if there are bets and everyone at the table has asked to skip (also after someone leaves or drops). */
+  checkSkip() {
+    if (this.phase !== 'betting' || this.paused || !this.bets.length || !this.skips.ids.size || !this.skips.agreed()) return;
+    clearTimeout(this.timer);
+    this.startDeal();
   }
 
   idle() {
@@ -252,6 +273,7 @@ export class BlackjackTable {
 
   startDeal() {
     if (this.phase !== 'betting') return;
+    this.skips.clear();
     // Everyone's chips in their circle become one hand each, first base (seat 0) first.
     const byPlayer = new Map();
     for (const b of this.bets) byPlayer.set(b.playerId, (byPlayer.get(b.playerId) ?? 0) + b.amount);
@@ -659,6 +681,7 @@ export class BlackjackTable {
       round: this.round,
       shoe: { no: this.shoeNo, left: this.shoe.length },
       bets: this.bets.map(({ id, playerId, amount }) => ({ id, playerId, amount })),
+      skips: this.skips.list(),
       hands: this.hands.map((h) => {
         const { total, soft } = handValue(this.cardsOf(h));
         return {

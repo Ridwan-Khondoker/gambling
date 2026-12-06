@@ -1083,7 +1083,7 @@ const sd = $('#settingsDialog');
 const sf = $('#settingsForm');
 $('#settingsBtn').addEventListener('click', () => {
   const s = app.state.settings;
-  for (const name of ['betTime', 'bacBetTime']) {
+  for (const name of ['betTime', 'cardBetTime']) {
     const v = String(s[name] ?? '');
     sf[name].value = v;
     if (!sf[name].value && v) {
@@ -1104,7 +1104,7 @@ sf.addEventListener('submit', async (e) => {
   e.preventDefault();
   const settings = {
     betTime: Number(sf.betTime.value),
-    bacBetTime: Number(sf.bacBetTime.value),
+    cardBetTime: Number(sf.cardBetTime.value),
     startingChips: Number(sf.startingChips.value),
     minBet: Number(sf.minBet.value),
     maxBet: Number(sf.maxBet.value),
@@ -1213,6 +1213,13 @@ document.addEventListener('keydown', (e) => {
   if (k === 'z') $(ids[0]).click();
   else if (k === 'r') $(ids[1]).click();
   else if (k === 'd') $(ids[2]).click();
+  else if (k === 'enter' && app.view !== 'roulette' && !e.target.closest?.('button')) {
+    const skip = $(app.view === 'baccarat' ? '#bacSkip' : '#bjSkip');
+    if (!skip.disabled) {
+      e.preventDefault();
+      skip.click();
+    }
+  }
 });
 
 // ------------------------------------------------------------------ the casino floor and the tables

@@ -34,7 +34,8 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 - **A fair shoe.** The server shuffles eight decks (416 cards) with `crypto.randomInt` and deals through them coup by coup. A card is only sent to the browsers when it is turned face up, so nobody can peek ahead. A fresh shoe comes in before a coup when fewer than 20 cards are left; as at a casino, its first card is turned and as many more as it counts are burned (tens and faces count 10).
 - **The discard pile.** Used cards go face down into a clear holder by the dealer and stack up coup by coup, so you can see how far into the shoe the table is. The blackjack table keeps one too.
 - **Scoreboard.** A bead road of the last coups (red Banker, blue Player, green Tie; a dot marks a natural), with Banker/Tie/Player counts.
-- **A quick rhythm.** A 12-second betting window (the host can change it), the deal (about 4 seconds, up to 8 with third cards), the result call with your win or loss (3.5 seconds), then payout (2.5 seconds), all on the server's clock: about 22 to 26 seconds a coup. Rebet and ×2 bring back or double your last coup's bets.
+- **A quick rhythm.** A 10-second betting window (the host can change it), the deal (about 4 seconds, up to 8 with third cards), the result call with your win or loss (3.5 seconds), then payout (2.5 seconds), all on the server's clock: about 20 to 24 seconds a coup. Rebet and ×2 bring back or double your last coup's bets.
+- **Skip.** The **Skip** button in the dock (or <kbd>Enter</kbd>) closes the betting window early. On your own at the table it deals at once. With others, it shows how many are ready and the cards come out once everyone sitting there has pressed it; press it again to take yours back. Players who have gone offline don't count, and if the last one who hadn't pressed it leaves, the deal starts.
 
 ### Blackjack
 
@@ -60,8 +61,8 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
   | Lose or bust | bet is lost |
   | Insurance, dealer has blackjack | 2 to 1 |
 
-- **Same rhythm as the other tables.** Betting window, deal, the players' turns, the dealer's hand, the results (5 seconds), then payout (3 seconds, when chips are credited), all on the server's clock. If nobody bets, a new betting window opens; if nobody is sitting at the table, it waits.
-- **At the table.** The camera sits behind your seat, turned toward it, with the whole arc of circles in view (your seat and its neighbours on a phone). Click your circle to bet; right-click, or hold on a phone, to take the last chip back. Cards slide out of the shoe and land face up in front of each circle; split hands sit side by side, each with its own chips, and insurance goes on the insurance line. Every hand shows its running total over its cards (soft hands as 7/17), and the dealer's total sits over the dealer's cards. A busted bet goes to the rack at once.
+- **Same rhythm as baccarat.** A 10-second betting window (with **Skip**, as at baccarat; it needs at least one bet on the table), the deal, the players' turns, the dealer's hand, the results (3.5 seconds), then payout (2.5 seconds, when chips are credited), all on the server's clock. If nobody bets, a new betting window opens; if nobody is sitting at the table, it waits.
+- **At the table.** The camera sits behind your seat, turned toward it, with the whole arc of circles in view (your seat and its neighbours on a phone). Click your circle to bet; right-click, or hold on a phone, to take the last chip back. Cards slide out of the shoe and land face up in front of each circle; split hands sit side by side, each with its own chips, and insurance goes on the insurance line. Every hand shows its running total over its cards (soft hands as 7/17), and the dealer's total sits over the dealer's cards. A busted bet goes to the rack at once. From the deal until the results are called, the camera moves in close on the dealer's cards and your own hands with their chips (if you have no hand in play, it follows whoever's turn it is), then pulls back for the payout.
 - **Your move.** When it is your turn, your hand's circle pulses, the clock at the top counts down your 15 seconds, and a bar comes up with **Hit**, **Stand**, **Double** and **Split** (keys <kbd>H</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, <kbd>P</kbd>); Double and Split grey out when you can't. When the dealer shows an ace you get **Take it** / **No thanks** for insurance (<kbd>Y</kbd> / <kbd>N</kbd>). Other players' turns show their name on the clock and a glow on their tag.
 - **The call.** At the end of each round: the dealer's total (or bust, or blackjack), how your hand or hands did, and your net win or loss. The top left keeps the dealer's last rounds (green for a bust, red for a blackjack) with bust and blackjack counts.
 
@@ -92,8 +93,8 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 ### Everywhere
 
 - **Room rules the host can change:**
-  - betting window length (10–60 seconds; roulette and blackjack)
-  - baccarat's betting window (8–30 seconds; 12 by default)
+  - roulette's betting window (10–60 seconds; 25 by default)
+  - the betting window at baccarat and blackjack (5–30 seconds; 10 by default)
   - starting chips (10,000 by default)
   - min and max bet per spot (per hand at blackjack; per spin at the slots)
   - *La Partage* for roulette (even-money bets get half back when zero hits)
@@ -124,6 +125,7 @@ server/room.js           the room: players, chips, seating, host powers, roulett
 server/baccarat.js       baccarat engine: shoe, betting, coup steps, settlement
 server/blackjack.js      blackjack engine: shoe, betting, deal, insurance, turns, dealer, settlement
 server/slots.js          slot machines: spins, free spins, playing out on leaving, notable wins
+server/skip.js           Skip at the card tables: who has pressed it, and whether everyone has
 server/errors.js         friendly game errors
 public/js/bets.js        roulette rules: wheel order, bet table, payouts (server and browser)
 public/js/baccarat-rules.js  baccarat rules: card values, tableau, payouts (server and browser)
@@ -136,6 +138,7 @@ public/js/baccarat-ui.js baccarat HUD: clock, scoreboard, the call, chip dock
 public/js/baccarat3d.js  baccarat 3D table: cards, chip stacks, camera, input
 public/js/blackjack-ui.js blackjack HUD: clock and turns, dealer's last rounds, the call, hand totals, Hit/Stand/Double/Split
 public/js/blackjack3d.js blackjack 3D table: dealing, splits, chip stacks, camera, input
+public/js/skip-ui.js     the Skip button at baccarat and blackjack: its label and who it is waiting on
 public/js/slots-ui.js    slots HUD: bet and spin dock, win banners and count-ups, free spins, auto play, paytable
 public/js/slots3d.js     slots 3D room: your machine and its neighbours, camera, coin showers, input
 public/js/slot-machine.js a 3D slot machine: cabinet, spinning reel drums, win lines, meter, lever (also on the floor)

@@ -479,6 +479,25 @@ test('leaving the table while betting hands the bet back; seats fill from the mi
   room.destroy();
 });
 
+test('skip at blackjack: it needs a bet on the table, then works like baccarat', async () => {
+  const room = bjRoom(null, { betMs: 60_000 });
+  const a = room.addPlayer('A');
+  const b = room.addPlayer('B');
+  room.connect(a.id);
+  room.connect(b.id);
+  const bj = room.blackjack;
+  room.sit(a.id, 'blackjack');
+  room.sit(b.id, 'blackjack');
+  assert.throws(() => bj.skip(a.id), /Nobody has bet yet/);
+  bj.placeBet(b.id, 50);
+  bj.skip(a.id); // sitting this one out, but happy to go
+  assert.equal(bj.phase, 'betting');
+  bj.skip(b.id);
+  assert.equal(bj.phase, 'dealing');
+  assert.deepEqual(room.snapshot().blackjack.skips, []);
+  room.destroy();
+});
+
 test('host reset voids a round not yet paid, whether it is settled or still being played', async () => {
   const room = bjRoom(['10h', '7s', '9h', '10d', '10c', '7c', '9c', '10s']);
   const bj = room.blackjack;

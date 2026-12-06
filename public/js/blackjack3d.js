@@ -11,7 +11,7 @@ import { ChipKit } from './chips3d.js';
 import { makeCanvas, carpetCanvas, glowCanvas } from './textures.js';
 import { blackjackFelt, wallCanvas } from './casino-textures.js';
 import {
-  CasinoKit, TABLE_H, flat, BJ, BJ_BOX, BJ_SEAT_ANGLES, BJ_DEALER_Z,
+  CasinoKit, TABLE_H, flat, BJ, BJ_BOX, BJ_SEAT_ANGLES, BJ_DEALER_Z, CARD_W, CARD_H,
   bjPoints, bjBand, bjSeat, bjCardSpot, bjChipSpot, bjInsuranceSpot, bjDealerSpot,
 } from './casino-kit.js';
 import { cardName, handValue } from './blackjack-rules.js';
@@ -65,6 +65,8 @@ export class Blackjack3D {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.size = { w: 1, h: 1 };
     this.seat = null;
+    this.focus = false; // true: the camera is in close on the cards
+    this.focusKey = '';
     this.locked = true;
     this.hoverKey = null;
     this.cards = new Map(); // key -> card on the felt
@@ -285,6 +287,67 @@ export class Blackjack3D {
     return { x: s.left, y: s.top, w: Math.max(80, w - s.left - s.right), h: Math.max(80, h - s.top - s.bottom) };
   }
 
+  /** Close in on the cards while a round is played (true), or back out to the betting view. */
+  setFocus(on) {
+    if (on === this.focus) return;
+    this.focus = on;
+    this.focusKey = this.focusHands().key;
+    this.retarget(true, on ? 1100 : 1000);
+  }
+
+  /** The hands the close-up frames: yours; with none of your own, the one whose turn it is, else every hand in play. */
+  focusHands() {
+    const all = this.hands ?? [];
+    let list = all.filter((h) => h.mine);
+    if (!list.length && this.turn) list = all.filter((h) => h.seat === this.turn.seat);
+    if (!list.length) list = all;
+    return { list, key: list.map((h) => `${h.seat}:${h.k}/${h.n}`).join(',') };
+  }
+
+  /** In close on the dealer's cards and the hands that matter to you, with room for the cards still to come. */
+  cardShot(region, az) {
+    const pts = [];
+    const add = (x, z, y = 0) => pts.push(new THREE.Vector3(x, y, z));
+    const near = (x, z, r, y = 0) => {
+      add(x - r, z, y);
+      add(x + r, z, y);
+      add(x, z - r, y);
+      add(x, z + r, y);
+    };
+    // the dealer's row (room for four cards at least) and the total above it
+    const n = Math.max(4, this.dealerKeys.length);
+    const hw = (CARD_W / 2) * D_SCALE + 0.01;
+    const hd = (CARD_H / 2) * D_SCALE + 0.01;
+    for (const j of [0, n - 1]) {
+      const sp = bjDealerSpot(j, n, D_SCALE);
+      add(sp.x - hw, sp.z - hd);
+      add(sp.x + hw, sp.z + hd);
+    }
+    const dp = this.dealerPoint();
+    add(dp.x, dp.z - 0.025, dp.y);
+    // each hand: its cards (room for five), its total, and its chips
+    const r = Math.hypot(CARD_W, CARD_H) * 0.5 * P_SCALE;
+    for (const h of this.focusHands().list) {
+      for (const j of [0, 4]) {
+        const sp = bjCardSpot(h.seat, h.k, h.n, j, P_SCALE);
+        near(sp.x, sp.z, r);
+      }
+      const t = this.handPoint(h.seat, h.k, h.n, 5);
+      add(t.x, t.z, t.y);
+      const at = bjChipSpot(h.seat, h.k, h.n);
+      near(at.x, at.z, 0.05, 0.02);
+    }
+    let cx = 0;
+    let cz = 0;
+    for (const p of pts) {
+      cx += p.x / pts.length;
+      cz += p.z / pts.length;
+    }
+    const k = this.portrait ? 0.96 : 0.9;
+    const box = { x: region.x + (region.w * (1 - k)) / 2, y: region.y, w: region.w * k, h: region.h };
+    return this.fit({ tx: cx, ty: 0, tz: cz, az, el: (this.portrait ? 68 : 60) * DEG }, pts, box);
+  }
+
   /**
    * From behind your seat, turned partway toward it, looking over the table at the dealer. On a wide
    * screen the whole arc of circles is in the picture; on a tall one, your seat and its neighbours.
@@ -295,6 +358,7 @@ export class Blackjack3D {
     const a = bjSeat(seat);
     const az = clamp((Math.PI / 2 - a.th) * 0.5, -0.45, 0.45);
     this.viewAz = az;
+    if (this.focus && this.hands.length) return this.cardShot(region, az);
     const pts = [];
     const add = (x, z, y = 0) => pts.push(new THREE.Vector3(x, y, z));
     const near = this.portrait ? 1 : 3;
@@ -361,7 +425,7 @@ export class Blackjack3D {
   }
 
   /** Recompute the shot for the current screen; `ease` glides there. */
-  retarget(ease = false) {
+  retarget(ease = false, dur = 700) {
     if (!this.visible) return;
     const c = this.cam;
     c.to = this.computeShot();
@@ -373,7 +437,7 @@ export class Blackjack3D {
     } else {
       c.from = { ...c.cur };
       c.t0 = performance.now();
-      c.dur = 700;
+      c.dur = dur;
     }
   }
 
@@ -519,6 +583,14 @@ export class Blackjack3D {
     if (this.turn) {
       const at = bjChipSpot(th.seat, th.k, th.n);
       this.turnPos.set(at.x, 0.0018, at.z);
+    }
+    // in close: follow a split, or (with no hand of your own) whoever's turn it is
+    if (this.focus) {
+      const key = this.focusHands().key;
+      if (key !== this.focusKey) {
+        this.focusKey = key;
+        this.retarget(true, 800);
+      }
     }
   }
 

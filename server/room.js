@@ -17,8 +17,8 @@ const PLAYER_COLORS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  betTime: 25, // seconds in each betting window at roulette and blackjack; at zero the wheel spins or the cards come out
-  bacBetTime: 12, // seconds in each baccarat betting window: a coup is quick, so it has its own
+  betTime: 25, // seconds in each roulette betting window; the wheel spins automatically at zero
+  cardBetTime: 10, // seconds in each betting window at baccarat and blackjack (players can skip the rest)
   startingChips: 10_000, // one bankroll per player, shared by every table in the room
   minBet: 1,
   maxBet: 0, // per spot, per player; 0 = no limit
@@ -178,6 +178,7 @@ export class Room {
       if (!this.anyoneOnline) this.pause();
       if (!this.anyoneAt('baccarat')) this.baccarat.pause();
       if (!this.anyoneAt('blackjack')) this.blackjack.pause();
+      this.checkSkips();
     }
     this.touch();
   }
@@ -203,7 +204,14 @@ export class Room {
     if (!this.anyoneOnline) this.pause();
     if (!this.anyoneAt('baccarat')) this.baccarat.pause();
     if (!this.anyoneAt('blackjack')) this.blackjack.pause();
+    this.checkSkips();
     this.touch();
+  }
+
+  /** Someone left a card table or dropped: the ones still there may all have asked to skip. */
+  checkSkips() {
+    this.baccarat.checkSkip();
+    this.blackjack.checkSkip();
   }
 
   /** Online players sitting at `table`. */
@@ -257,6 +265,7 @@ export class Room {
     if (from === 'baccarat' && !this.anyoneAt('baccarat')) this.baccarat.pause();
     if (table === 'blackjack' && p.online) this.blackjack.wake();
     if (from === 'blackjack' && !this.anyoneAt('blackjack')) this.blackjack.pause();
+    if (from === 'baccarat' || from === 'blackjack') this.checkSkips();
     this.touch();
     return { at: p.at, seat: p.seat };
   }
@@ -604,7 +613,7 @@ export class Room {
     this.requireHost(hostId);
     const s = { ...this.settings };
     if ('betTime' in patch) s.betTime = toInt(patch.betTime, BET_TIME_RANGE);
-    if ('bacBetTime' in patch) s.bacBetTime = toInt(patch.bacBetTime, BET_TIME_RANGE);
+    if ('cardBetTime' in patch) s.cardBetTime = toInt(patch.cardBetTime, BET_TIME_RANGE);
     if ('startingChips' in patch) s.startingChips = toInt(patch.startingChips, { min: 0, max: MAX_CHIPS });
     if ('minBet' in patch) s.minBet = toInt(patch.minBet, { min: 1, max: MAX_CHIPS });
     if ('maxBet' in patch) s.maxBet = toInt(patch.maxBet, { min: 0, max: MAX_CHIPS });

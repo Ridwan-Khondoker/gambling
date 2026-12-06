@@ -6,6 +6,15 @@
 import { Blackjack3D } from './blackjack3d.js';
 import { insuranceCost, bjDiscards } from './blackjack-rules.js';
 import { formatChips, shortChips } from './bets.js';
+import { renderSkip } from './skip-ui.js';
+
+const CARD_HOLD_MS = 1800; // how long the camera stays on the cards once the round is settled
+
+/** The camera is in close on the cards from the deal until a moment after the results are called. */
+function cardsInFocus(bj, now) {
+  if (['dealing', 'insurance', 'playing', 'dealer'].includes(bj.phase)) return true;
+  return bj.phase === 'results' && now - bj.phaseStartedAt < CARD_HOLD_MS;
+}
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -68,6 +77,10 @@ export class BlackjackView {
     });
     $('#bjRebet').addEventListener('click', () => this.ctx.call('bj:rebet'));
     $('#bjX2').addEventListener('click', () => this.ctx.call('bj:x2'));
+    $('#bjSkip').addEventListener('click', (e) => {
+      this.ctx.sound.chip(true);
+      this.ctx.call('bj:skip', { on: !e.currentTarget.dataset.on });
+    });
     for (const action of ['hit', 'stand', 'double', 'split']) $(`#bj-${action}`).addEventListener('click', () => this.act(action));
     $('#bjInsYes').addEventListener('click', () => this.insure(true));
     $('#bjInsNo').addEventListener('click', () => this.insure(false));
@@ -197,6 +210,7 @@ export class BlackjackView {
       },
       animate,
     );
+    this.scene.setFocus?.(cardsInFocus(bj, Date.now() + this.ctx.clockOffset()));
 
     // "No more bets" as the cards come out
     if (bj.phase === 'dealing' && this.bandRound !== bj.round) {
@@ -257,6 +271,7 @@ export class BlackjackView {
     $('#bjClear').disabled = !betting || !stake;
     $('#bjRebet').disabled = !betting || !!stake || !bj.canRebet.includes(this.ctx.me());
     $('#bjX2').disabled = !betting || !stake || me.chips < stake;
+    renderSkip($('#bjSkip'), { table: 'blackjack', t: bj, players: this.ctx.players(), me: this.ctx.me(), seated: this.mySeat() !== null, needBet: true });
     const stowed = bj.phase !== 'betting';
     const c = this.el.controls;
     if (c.classList.contains('stowed') !== stowed) {
@@ -346,6 +361,7 @@ export class BlackjackView {
     const bj = this.bj;
     if (!bj) return;
     const now = Date.now() + this.ctx.clockOffset();
+    this.scene.setFocus?.(cardsInFocus(bj, now));
     const total = bj.phaseEndsAt ? bj.phaseEndsAt - (bj.turn?.startedAt ?? bj.phaseStartedAt) : 0;
     const remaining = bj.phaseEndsAt ? Math.max(0, bj.phaseEndsAt - now) : null;
     const secs = remaining === null ? null : Math.ceil(remaining / 1000);
