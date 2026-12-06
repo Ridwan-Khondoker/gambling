@@ -428,15 +428,10 @@ export class Lobby3D {
 
     this.kit.rack(group, 0, -0.07);
     this.kit.shoe(group, 0.64, 0.02, -0.55);
-    // discard holder
-    const discard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.35, roughness: 0.1 }));
-    discard.position.set(-0.64, 0.035, 0.02);
-    discard.rotation.y = 0.55;
-    group.add(discard);
-    const used = this.kit.card('back');
-    used.position.set(-0.64, 0.05, 0.02);
-    used.rotation.y = 0.55;
-    group.add(used);
+    this.bjDiscard = this.kit.discardHolder(1.35);
+    this.bjDiscard.group.position.set(-0.64, 0, 0.02);
+    this.bjDiscard.group.rotation.y = 0.55;
+    group.add(this.bjDiscard.group);
 
     const at = (th, r) => [r * Math.cos(th), r * Math.sin(th)];
 
@@ -476,6 +471,10 @@ export class Lobby3D {
 
     this.kit.rack(group, 0, -RR + 0.105);
     this.kit.shoe(group, 0.62, -0.42, -0.35);
+    this.bacDiscard = this.kit.discardHolder(1.3);
+    this.bacDiscard.group.position.set(-0.66, 0, -0.4);
+    this.bacDiscard.group.rotation.y = 0.35;
+    group.add(this.bacDiscard.group);
     // the coup in play and everyone's bets, kept in step with the room (setBaccarat)
     this.bacCards = new THREE.Group();
     this.bacChips = new THREE.Group();
@@ -684,6 +683,12 @@ export class Lobby3D {
    * betting circles. `hands` = [{ seat, index, of, cards: [code] }], `dealer` = [code|'back'],
    * `stacks` = [{ seat, index, of, amount, insurance? }].
    */
+  /** The used cards in each table's discard holder. */
+  setDiscards({ baccarat, blackjack }) {
+    this.bacDiscard?.setCount(baccarat);
+    this.bjDiscard?.setCount(blackjack);
+  }
+
   setBlackjack(hands, dealer, stacks) {
     const cardSig = `${hands.map((h) => `${h.seat}.${h.index}.${h.of}:${h.cards.join('.')}`).join('|')}/${dealer.join('.')}`;
     if (cardSig !== this.bjCardSig) {

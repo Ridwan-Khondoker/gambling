@@ -11,6 +11,29 @@ export const TABLE_H = 0.78; // felt height above the carpet
 export const flat = (geo) => geo.rotateX(-Math.PI / 2);
 export const CARD_W = 0.063;
 export const CARD_H = 0.088;
+const CARD_T = 0.00025; // a card's thickness: an eight-deck shoe stands about 10 cm
+const PER_SLAB = 4; // cards per slab in a discard stack
+const MAX_DISCARDS = 416;
+
+/** The edge of a few cards stacked: off-white paper, a fine dark line between each card. */
+function cardEdgeCanvas(cards) {
+  const band = 12;
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = cards * band;
+  const g = c.getContext('2d');
+  for (let i = 0; i < cards; i++) {
+    const l = 88 + Math.round(Math.random() * 6);
+    g.fillStyle = `hsl(40, 28%, ${l}%)`;
+    g.fillRect(0, i * band, 4, band);
+    g.fillStyle = 'rgba(70, 55, 40, 0.4)';
+    g.fillRect(0, i * band + band - 2, 4, 2);
+  }
+  // the slab's own bottom sits a touch in shadow
+  g.fillStyle = 'rgba(40, 30, 20, 0.35)';
+  g.fillRect(0, c.height - 3, 4, 3);
+  return c;
+}
 
 // Baccarat: a stadium, straight half-length A, end radius RR, seven places round the near side.
 export const BAC = { A: 0.68, RR: 0.66 };
@@ -275,6 +298,113 @@ export class CasinoKit {
     g.position.set(x, 0, z);
     g.rotation.y = yaw;
     group.add(g);
+  }
+
+  /**
+   * The dealer's discard holder: a clear acrylic tray, low at the players' end (+z), with the used
+   * cards stacked in it face down, never quite square. `setCount(n)` restacks it to n cards;
+   * `topY()` is the height the next card lands at. Cards are `scale` times life size, like the table's.
+   */
+  discardHolder(scale = 1.3) {
+    const W = CARD_W * scale;
+    const D = CARD_H * scale;
+    const g = new THREE.Group();
+    const t = 0.004;
+    const inner = { w: W + 0.01, d: D + 0.01 };
+    const wallH = 0.05;
+    this.acrylic ??= new THREE.MeshPhysicalMaterial({
+      color: 0xd6e6f0,
+      transparent: true,
+      opacity: 0.13,
+      roughness: 0.06,
+      clearcoat: 1,
+      depthWrite: false,
+    });
+    const slab = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.acrylic);
+      m.position.set(x, y, z);
+      m.renderOrder = 3;
+      g.add(m);
+    };
+    slab(inner.w + 2 * t, t, inner.d + 2 * t, 0, t / 2, 0); // base
+    slab(inner.w + 2 * t, wallH, t, 0, t + wallH / 2, -inner.d / 2 - t / 2); // the dealer's end
+    slab(t, wallH, inner.d + 2 * t, -inner.w / 2 - t / 2, t + wallH / 2, 0);
+    slab(t, wallH, inner.d + 2 * t, inner.w / 2 + t / 2, t + wallH / 2, 0);
+    slab(inner.w + 2 * t, 0.018, t, 0, t + 0.009, inner.d / 2 + t / 2); // a low lip at the players' end
+
+    // the stack: slabs of a few cards each, every one a hair off square
+    this.cardEdgeMat ??= new THREE.MeshStandardMaterial({ map: this.tex(cardEdgeCanvas(PER_SLAB)), roughness: 0.82 });
+    this.cardTopMat ??= new THREE.MeshStandardMaterial({ color: 0xf1ebdf, roughness: 0.7 });
+    const geo = new THREE.BoxGeometry(W, PER_SLAB * CARD_T, D);
+    const e = this.cardEdgeMat;
+    const tp = this.cardTopMat;
+    const stack = new THREE.InstancedMesh(geo, [e, e, tp, tp, e, e], Math.ceil(MAX_DISCARDS / PER_SLAB));
+    stack.castShadow = true;
+    stack.receiveShadow = true;
+    stack.count = 0;
+    g.add(stack);
+    const top = this.card('back');
+    top.scale.setScalar(scale);
+    top.castShadow = true;
+    top.visible = false;
+    g.add(top);
+
+    const floor = t;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    // the same small slips every time the stack is rebuilt
+    const jitter = (i, k) => {
+      const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+      return (x - Math.floor(x)) * 2 - 1;
+    };
+    let count = -1;
+    let timer = null;
+    const holder = {
+      group: g,
+      count: 0,
+      landing: 0, // performance.now() when cards on their way in land
+      /** Restack to n cards; with `anim`, a growing stack waits for the cards in flight to land. */
+      set(n, anim) {
+        clearTimeout(timer);
+        const wait = holder.landing - performance.now();
+        if (anim && n > count && wait > 0) timer = setTimeout(() => holder.setCount(n), wait);
+        else holder.setCount(n);
+      },
+      setCount(n) {
+        n = Math.max(0, Math.min(MAX_DISCARDS, Math.round(n)));
+        if (n === count) return;
+        count = n;
+        holder.count = n;
+        const slabs = Math.ceil(n / PER_SLAB);
+        let yaw = 0;
+        let ox = 0;
+        let oz = 0;
+        for (let i = 0; i < slabs; i++) {
+          const cards = Math.min(PER_SLAB, n - i * PER_SLAB);
+          ox = jitter(i, 1) * 0.0022;
+          oz = jitter(i, 2) * 0.0022;
+          yaw = jitter(i, 3) * 0.03;
+          q.setFromAxisAngle(up, yaw);
+          pos.set(ox, floor + (i * PER_SLAB + cards / 2) * CARD_T, oz);
+          s.set(1, cards / PER_SLAB, 1);
+          stack.setMatrixAt(i, m.compose(pos, q, s));
+        }
+        stack.count = slabs;
+        stack.instanceMatrix.needsUpdate = true;
+        stack.computeBoundingSphere();
+        top.visible = n > 0;
+        top.position.set(ox, floor + n * CARD_T + 0.0002, oz);
+        top.rotation.y = yaw;
+      },
+      topY() {
+        return floor + Math.max(0, count) * CARD_T;
+      },
+    };
+    holder.setCount(0);
+    return holder;
   }
 
   stool(back = true) {

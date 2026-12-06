@@ -216,6 +216,52 @@ test('one bankroll: everyone starts on 10,000, and chips won at baccarat can be 
   room.destroy();
 });
 
+test('while a coup is dealt, its cards still to come count as in the shoe', async () => {
+  // Player 2+3 = 5 draws a third card; Banker 3+4 = 7 stands
+  const room = bacRoom(['2h', '3s', '3d', '4c', '9s']);
+  const a = room.addPlayer('A');
+  room.connect(a.id);
+  room.sit(a.id, 'baccarat');
+  room.baccarat.placeBet(a.id, 'player', 10);
+  await until(() => room.baccarat.phase === 'dealing');
+  const bac = room.baccarat;
+  assert.equal(bac.undealt(), 1, 'four out, the third card to come');
+  await until(() => bac.phase === 'results');
+  assert.equal(bac.undealt(), 0);
+  room.destroy();
+});
+
+test('a fresh shoe burns its first card and as many more as it counts', () => {
+  const room = new Room('BACC3', { timings: { hostGraceMs: 50 } });
+  const sizes = new Set();
+  for (let i = 0; i < 40; i++) {
+    room.baccarat.newShoe();
+    const burned = DECKS * 52 - room.baccarat.shoe.length;
+    assert.ok(burned >= 2 && burned <= 11, `burned ${burned}`);
+    sizes.add(burned);
+  }
+  assert.ok(sizes.size > 3, 'the burn depends on the card');
+  room.destroy();
+});
+
+test('baccarat keeps its own betting window: 12 seconds by default, set by the host', () => {
+  const room = new Room('BACC2', { timings: { hostGraceMs: 50 } });
+  const a = room.addPlayer('A');
+  room.connect(a.id);
+  assert.equal(room.settings.betTime, 25, 'roulette and blackjack keep theirs');
+  room.sit(a.id, 'baccarat');
+  const bac = room.baccarat;
+  assert.equal(bac.phase, 'betting');
+  assert.equal(bac.phaseEndsAt - bac.phaseStartedAt, 12_000);
+  room.updateSettings(room.hostId, { bacBetTime: 20 });
+  assert.equal(room.settings.bacBetTime, 20);
+  assert.equal(room.settings.betTime, 25);
+  room.sit(a.id, null);
+  room.sit(a.id, 'baccarat');
+  assert.equal(bac.phaseEndsAt - bac.phaseStartedAt, 20_000, 'from the next window');
+  room.destroy();
+});
+
 test('leaving the table hands back open bets; moving tables refunds roulette chips', () => {
   const room = bacRoom();
   const a = room.addPlayer('A');

@@ -17,7 +17,8 @@ const PLAYER_COLORS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  betTime: 25, // seconds in every betting window; the wheel spins automatically at zero
+  betTime: 25, // seconds in each betting window at roulette and blackjack; at zero the wheel spins or the cards come out
+  bacBetTime: 12, // seconds in each baccarat betting window: a coup is quick, so it has its own
   startingChips: 10_000, // one bankroll per player, shared by every table in the room
   minBet: 1,
   maxBet: 0, // per spot, per player; 0 = no limit
@@ -603,6 +604,7 @@ export class Room {
     this.requireHost(hostId);
     const s = { ...this.settings };
     if ('betTime' in patch) s.betTime = toInt(patch.betTime, BET_TIME_RANGE);
+    if ('bacBetTime' in patch) s.bacBetTime = toInt(patch.bacBetTime, BET_TIME_RANGE);
     if ('startingChips' in patch) s.startingChips = toInt(patch.startingChips, { min: 0, max: MAX_CHIPS });
     if ('minBet' in patch) s.minBet = toInt(patch.minBet, { min: 1, max: MAX_CHIPS });
     if ('maxBet' in patch) s.maxBet = toInt(patch.maxBet, { min: 0, max: MAX_CHIPS });

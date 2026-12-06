@@ -8,7 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ChipKit } from './chips3d.js';
 import { makeCanvas, carpetCanvas, glowCanvas } from './textures.js';
 import { baccaratFelt, wallCanvas } from './casino-textures.js';
-import { CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, placeYaw, bacCardSpot } from './casino-kit.js';
+import { CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, placeYaw, bacCardSpot, CARD_W, CARD_H } from './casino-kit.js';
 import { cardName } from './baccarat-rules.js';
 
 const DEG = Math.PI / 180;
@@ -66,6 +66,7 @@ export class Baccarat3D {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.size = { w: 1, h: 1 };
     this.seat = null;
+    this.focus = false; // true: the camera is in close on the dealer's cards
     this.locked = true;
     this.hoverKey = null;
     this.cards = new Map(); // 'player0' ... -> card
@@ -177,10 +178,10 @@ export class Baccarat3D {
     kit.rack(table, RACK.x, RACK.z);
     kit.shoe(table, SHOE.x, SHOE.z, SHOE.yaw);
     // the discard holder, where finished coups go
-    const discard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.35, roughness: 0.1 }));
-    discard.position.set(DISCARD.x, 0.035, DISCARD.z);
-    discard.rotation.y = DISCARD.yaw;
-    table.add(discard);
+    this.discard = kit.discardHolder(CARD_SCALE);
+    this.discard.group.position.set(DISCARD.x, 0, DISCARD.z);
+    this.discard.group.rotation.y = DISCARD.yaw;
+    table.add(this.discard.group);
     this.shoeMouth = new THREE.Vector3(0, 0.03, 0.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), SHOE.yaw).add(new THREE.Vector3(SHOE.x, 0, SHOE.z));
 
     this.stools = [];
@@ -322,12 +323,20 @@ export class Baccarat3D {
     return { x: s.left, y: s.top, w: Math.max(80, w - s.left - s.right), h: Math.max(80, h - s.top - s.bottom) };
   }
 
+  /** Close in on the cards while they are dealt and called (true), or back out to the betting view. */
+  setFocus(on) {
+    if (on === this.focus) return;
+    this.focus = on;
+    this.retarget(true, on ? 1100 : 1000);
+  }
+
   /** From the players' side behind your seat, looking over your place to the dealer's card boxes. */
   computeShot() {
     const region = this.region();
     const place = this.places[this.seat ?? 3];
     const az = clamp(place.x * 0.3, -0.4, 0.4);
     this.viewAz = az;
+    if (this.focus) return this.cardShot(region, az);
     const pts = [];
     const add = (x, z, y = 0) => pts.push(new THREE.Vector3(x, y, z));
     for (const k of KEYS) {
@@ -351,6 +360,29 @@ export class Baccarat3D {
     const tx = lerp(place.x, 0, 0.6);
     const tz = lerp(place.z, DEALER_Z, 0.45);
     return this.fit({ tx, ty: 0, tz, az, el: (this.portrait ? 60 : 47) * DEG }, pts, region);
+  }
+
+  /** In close on both hands, third cards and the totals under them, from your side of the table. */
+  cardShot(region, az) {
+    const pts = [];
+    const add = (x, z, y = 0) => pts.push(new THREE.Vector3(x, y, z));
+    for (const side of ['banker', 'player']) {
+      for (let i = 0; i < 3; i++) {
+        const sp = bacCardSpot(side, i, CARD_SCALE);
+        const hw = ((i < 2 ? CARD_W : CARD_H) / 2) * CARD_SCALE + 0.01;
+        const hd = ((i < 2 ? CARD_H : CARD_W) / 2) * CARD_SCALE + 0.01;
+        add(sp.x - hw, sp.z - hd);
+        add(sp.x + hw, sp.z - hd);
+        add(sp.x - hw, sp.z + hd);
+        add(sp.x + hw, sp.z + hd);
+      }
+      const t = this.totalPoint(side);
+      add(t.x, t.z + 0.035, t.y);
+    }
+    // not quite edge to edge: a little of the felt round the cards
+    const k = this.portrait ? 0.96 : 0.92;
+    const r = { x: region.x + (region.w * (1 - k)) / 2, y: region.y, w: region.w * k, h: region.h };
+    return this.fit({ tx: 0, ty: 0, tz: DEALER_Z + 0.04, az: az * 0.6, el: (this.portrait ? 70 : 63) * DEG }, pts, r);
   }
 
   place(cam, p, d = p.dist) {
@@ -395,7 +427,7 @@ export class Baccarat3D {
   }
 
   /** Recompute the shot for the current screen; `ease` glides there. */
-  retarget(ease = false) {
+  retarget(ease = false, dur = 700) {
     if (!this.visible) return;
     const c = this.cam;
     c.to = this.computeShot();
@@ -407,7 +439,7 @@ export class Baccarat3D {
     } else {
       c.from = { ...c.cur };
       c.t0 = performance.now();
-      c.dur = 700;
+      c.dur = dur;
     }
   }
 
@@ -524,6 +556,7 @@ export class Baccarat3D {
       this.setWinner(null);
     }
     this.syncCards(v.hand, anim);
+    if (v.discards !== undefined) this.discard.set(v.discards, anim);
     if (!settled) {
       this.setStacks(v.stacks, anim);
       this.setWinner(null);
@@ -641,9 +674,10 @@ export class Baccarat3D {
       for (const c of list) this.cardRoot.remove(c.group);
       return;
     }
+    const landY = this.discard.topY() + 0.004;
     list.forEach((c, n) => {
       const from = c.group.position.clone();
-      const to = new THREE.Vector3(DISCARD.x, 0.06, DISCARD.z);
+      const to = new THREE.Vector3(DISCARD.x, landY + n * 0.0003, DISCARD.z);
       const ry = c.group.rotation.y;
       this.tween(0.5, n * 0.06, (k) => {
         const e = easeInOut(k);
@@ -653,6 +687,7 @@ export class Baccarat3D {
         c.group.rotation.z = Math.PI * e;
       }, () => this.cardRoot.remove(c.group));
     });
+    this.discard.landing = performance.now() + (0.5 + list.length * 0.06) * 1000;
     this.sound?.cardSlide(this.panOf(new THREE.Vector3(DISCARD.x, 0, DISCARD.z)));
   }
 

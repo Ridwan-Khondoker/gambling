@@ -71,3 +71,10 @@ export function handResult(hand, dealer) {
   if (total < dealer.total) return 'lose';
   return 'push';
 }
+
+/** Cards in the discard holder, from a table snapshot: everything out of the shoe that is not on the felt. */
+export function bjDiscards(bj) {
+  const onTable = bj.hands.reduce((n, h) => n + h.cards.length, 0) + (bj.dealer?.cards.length ?? 0);
+  if (!bj.shoe?.no) return 0; // no shoe yet
+  return Math.max(0, DECKS * 52 - bj.shoe.left - onTable);
+}

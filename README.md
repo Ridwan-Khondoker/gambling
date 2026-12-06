@@ -21,7 +21,7 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 ### Baccarat (punto banco)
 
 - **Seven seats.** Seats fill from the middle of the table outward. If the table is full, a player who has gone offline gives up their seat to someone new. Each seat has its own Player, Banker and Tie boxes. Click a box to bet; right-click, or hold on a phone, to take back the last chip.
-- **Bet, then watch the coup.** Bet on Player, Banker or Tie during the betting window. Then the dealer slides out four cards from the shoe and turns them one at a time. Third cards are drawn automatically by the standard tableau (below). Each hand's running total sits in front of its card box.
+- **Bet, then watch the coup.** Bet on Player, Banker or Tie during the betting window. Then the camera moves in close on the dealer's card boxes as four cards slide out of the shoe and are turned, Player's first. Third cards are drawn automatically by the standard tableau (below). Each hand's running total sits in front of its card box. The camera stays on the cards for the call, then pulls back to the table for the payout.
 - **Payouts.**
 
   | Bet | Pays | On a tie |
@@ -31,9 +31,10 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
   | Tie | 8 to 1 | wins |
 
 - **Drawing rules.** Card values: aces count 1, 2–9 count face value, tens and picture cards count 0, and only the last digit of a total counts. A natural is 8 or 9 on the first two cards, and if either hand has one, both stand. Otherwise Player draws on 0–5 and stands on 6–7. If Player stood, Banker draws on 0–5. If Player drew a third card, Banker draws on 0–2 always, on 3 unless Player's third card was an 8, on 4 against 2–7, on 5 against 4–7, on 6 against 6–7, and stands on 7.
-- **A fair shoe.** The server shuffles eight decks (416 cards) with `crypto.randomInt` and deals through them coup by coup. A card is only sent to the browsers when it is turned face up, so nobody can peek ahead. A fresh shoe comes in before a coup when fewer than 20 cards are left.
+- **A fair shoe.** The server shuffles eight decks (416 cards) with `crypto.randomInt` and deals through them coup by coup. A card is only sent to the browsers when it is turned face up, so nobody can peek ahead. A fresh shoe comes in before a coup when fewer than 20 cards are left; as at a casino, its first card is turned and as many more as it counts are burned (tens and faces count 10).
+- **The discard pile.** Used cards go face down into a clear holder by the dealer and stack up coup by coup, so you can see how far into the shoe the table is. The blackjack table keeps one too.
 - **Scoreboard.** A bead road of the last coups (red Banker, blue Player, green Tie; a dot marks a natural), with Banker/Tie/Player counts.
-- **Same rhythm as roulette.** Betting window, deal, result call (with your win or loss), then payout, all on the server's clock. Rebet and ×2 bring back or double your last coup's bets.
+- **A quick rhythm.** A 12-second betting window (the host can change it), the deal (about 4 seconds, up to 8 with third cards), the result call with your win or loss (3.5 seconds), then payout (2.5 seconds), all on the server's clock: about 22 to 26 seconds a coup. Rebet and ×2 bring back or double your last coup's bets.
 
 ### Blackjack
 
@@ -91,7 +92,8 @@ A private casino for you and your friends: a 3D casino floor with roulette, bacc
 ### Everywhere
 
 - **Room rules the host can change:**
-  - betting window length (10–60 seconds; every table)
+  - betting window length (10–60 seconds; roulette and blackjack)
+  - baccarat's betting window (8–30 seconds; 12 by default)
   - starting chips (10,000 by default)
   - min and max bet per spot (per hand at blackjack; per spin at the slots)
   - *La Partage* for roulette (even-money bets get half back when zero hits)

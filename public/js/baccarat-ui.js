@@ -2,7 +2,7 @@
 // over it — the countdown, the scoreboard, the call at the end of each coup,
 // the running total of each hand, who is sitting where, and the chip dock.
 import { Baccarat3D } from './baccarat3d.js';
-import { BAC_BETS, bacReturn } from './baccarat-rules.js';
+import { BAC_BETS, bacReturn, bacDiscards } from './baccarat-rules.js';
 import { formatChips, shortChips } from './bets.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -12,6 +12,12 @@ const HINT = COARSE
   ? 'Tap Player, Banker or Tie in your place to bet · hold to take one back'
   : 'Click Player, Banker or Tie in your place to bet · right-click to take one back';
 const NAMES = { player: 'Player', banker: 'Banker', tie: 'Tie' };
+const CARD_HOLD_MS = 1800; // how long the camera stays on the cards once the coup is called
+
+/** The camera is in close on the cards while they are dealt, and for a moment once the coup is called. */
+function cardsInFocus(bac, now) {
+  return bac.phase === 'dealing' || (bac.phase === 'results' && now - bac.phaseStartedAt < CARD_HOLD_MS);
+}
 
 export class BaccaratView {
   /**
@@ -173,9 +179,18 @@ export class BaccaratView {
       agg.set(id, s);
     }
     this.scene.sync(
-      { round: bac.round, phase: bac.phase, hand: bac.hand, stacks: [...agg.values()], winner: settled ? bac.lastHand.winner : null, clockOffset: this.ctx.clockOffset() },
+      {
+        round: bac.round,
+        phase: bac.phase,
+        hand: bac.hand,
+        stacks: [...agg.values()],
+        winner: settled ? bac.lastHand.winner : null,
+        discards: bacDiscards(bac),
+        clockOffset: this.ctx.clockOffset(),
+      },
       animate,
     );
+    this.scene.setFocus?.(cardsInFocus(bac, Date.now() + this.ctx.clockOffset()));
 
     // "No more bets" as the cards come out
     if (bac.phase === 'dealing' && this.bandRound !== bac.round) {
@@ -286,6 +301,7 @@ export class BaccaratView {
     const bac = this.bac;
     if (!bac) return;
     const now = Date.now() + this.ctx.clockOffset();
+    this.scene.setFocus?.(cardsInFocus(bac, now));
     const total = bac.phaseEndsAt && bac.phaseStartedAt ? bac.phaseEndsAt - bac.phaseStartedAt : 0;
     const remaining = bac.phaseEndsAt ? Math.max(0, bac.phaseEndsAt - now) : null;
     const secs = remaining === null ? null : Math.ceil(remaining / 1000);

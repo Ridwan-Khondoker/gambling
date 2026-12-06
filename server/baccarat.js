@@ -1,22 +1,22 @@
 import crypto from 'node:crypto';
 import { formatChips } from '../public/js/bets.js';
-import { RANKS, SUITS, DECKS, SEATS, BAC_BETS, playHand, bacReturn, handTotal } from '../public/js/baccarat-rules.js';
+import { RANKS, SUITS, DECKS, SEATS, BAC_BETS, playHand, bacReturn, handTotal, cardValue } from '../public/js/baccarat-rules.js';
 import { fail as failWith } from './errors.js';
 
 export { SEATS };
 
-// A coup: betting (settings.betTime) -> dealing (cards out face down, then
+// A coup: betting (settings.bacBetTime) -> dealing (cards out face down, then
 // turned: Player's two, Banker's two, any third cards) -> results (losing
 // bets swept) -> payout (winners paid) -> betting ...
 export const BAC_TIMINGS = {
-  betMs: null, // test override; normally settings.betTime seconds
-  dealMs: 2000, // four cards slide out of the shoe; then the Player's are turned
-  revealMs: 1500, // until the Banker's are turned
-  drawMs: 1500, // a third card comes out
-  flipMs: 1000, // ...and is turned
-  settleMs: 1400, // the call, then losing bets are swept
-  resultsMs: 5000,
-  payoutMs: 3000,
+  betMs: null, // test override; normally settings.bacBetTime seconds
+  dealMs: 1600, // four cards slide out of the shoe; then the Player's are turned
+  revealMs: 1200, // until the Banker's are turned
+  drawMs: 1100, // a third card comes out
+  flipMs: 800, // ...and is turned
+  settleMs: 1000, // the call, then losing bets are swept
+  resultsMs: 3500,
+  payoutMs: 2500,
 };
 
 const randomId = () => crypto.randomBytes(6).toString('hex');
@@ -64,7 +64,11 @@ export class BaccaratTable {
   newShoe() {
     this.shoe = newShoe();
     this.shoeNo += 1;
-    this.room.addLog(`Baccarat: a fresh shoe (${DECKS} decks) is in.`);
+    // As at a punto banco table: the first card is turned, and as many again as it counts are
+    // burned (tens and faces count 10). They start the discard pile.
+    const burn = 1 + (cardValue(this.shoe.pop()) || 10);
+    this.shoe.splice(-(burn - 1));
+    this.room.addLog(`Baccarat: a fresh shoe (${DECKS} decks) is in; ${burn} cards burned.`);
   }
 
   draw() {
@@ -76,7 +80,7 @@ export class BaccaratTable {
   // ---------------------------------------------------------------- betting
 
   get betMs() {
-    return this.timings.betMs ?? this.room.settings.betTime * 1000;
+    return this.timings.betMs ?? (this.room.settings.bacBetTime ?? this.room.settings.betTime) * 1000;
   }
 
   seated(playerId) {
@@ -371,6 +375,13 @@ export class BaccaratTable {
     clearTimeout(this.timer);
   }
 
+  /** Cards of the coup in play that have not come out of the shoe yet. */
+  undealt() {
+    if (this.phase !== 'dealing' || !this.pending || !this.hand) return 0;
+    const dealt = this.hand.player.filter(Boolean).length + this.hand.banker.filter(Boolean).length;
+    return this.pending.player.length + this.pending.banker.length - dealt;
+  }
+
   snapshot() {
     return {
       phase: this.phase,
@@ -378,7 +389,8 @@ export class BaccaratTable {
       phaseEndsAt: this.phaseEndsAt,
       paused: this.paused,
       round: this.round,
-      shoe: { no: this.shoeNo, left: this.shoe.length },
+      // cards of this coup still to come out count as in the shoe (the coup is drawn whole at the start)
+      shoe: { no: this.shoeNo, left: this.shoe.length + this.undealt() },
       bets: this.bets.map(({ id, playerId, key, amount }) => ({ id, playerId, key, amount })),
       hand: this.hand,
       lastHand: this.lastHand && { ...this.lastHand },

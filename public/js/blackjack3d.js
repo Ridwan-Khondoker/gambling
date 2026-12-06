@@ -175,10 +175,10 @@ export class Blackjack3D {
     kit.railTable(table, { outline: bjPoints, box: BJ_BOX, feltMat: this.feltMat, band: (o1, o2) => bjBand(BJ.R + o1, BJ.R + o2, BJ.D) });
     kit.rack(table, RACK.x, RACK.z);
     kit.shoe(table, SHOE.x, SHOE.z, SHOE.yaw);
-    const discard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.35, roughness: 0.1 }));
-    discard.position.set(DISCARD.x, 0.035, DISCARD.z);
-    discard.rotation.y = DISCARD.yaw;
-    table.add(discard);
+    this.discard = kit.discardHolder(P_SCALE);
+    this.discard.group.position.set(DISCARD.x, 0, DISCARD.z);
+    this.discard.group.rotation.y = DISCARD.yaw;
+    table.add(this.discard.group);
     this.shoeMouth = new THREE.Vector3(0, 0.03, 0.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), SHOE.yaw).add(new THREE.Vector3(SHOE.x, 0, SHOE.z));
 
     this.stools = [];
@@ -491,6 +491,7 @@ export class Blackjack3D {
     const of = new Map();
     for (const h of v.hands) of.set(h.seat, (of.get(h.seat) ?? 0) + 1);
     this.syncCards(v, of, anim);
+    if (v.discards !== undefined) this.discard.set(v.discards, anim);
 
     // the chips: bets while betting; then each hand's stake, and insurance while it is still live
     const want = [];
@@ -677,10 +678,11 @@ export class Blackjack3D {
       for (const c of list) this.cardRoot.remove(c.group);
       return;
     }
+    const landY = this.discard.topY() + 0.004;
     list.forEach((c, n) => {
       c.motion && (c.motion.dead = true);
       const from = c.group.position.clone();
-      const to = new THREE.Vector3(DISCARD.x, 0.06, DISCARD.z);
+      const to = new THREE.Vector3(DISCARD.x, landY + n * 0.0003, DISCARD.z);
       const ry = c.group.rotation.y;
       const rz = c.group.rotation.z;
       this.tween(0.5, n * 0.04, (k) => {
@@ -691,6 +693,7 @@ export class Blackjack3D {
         c.group.rotation.z = lerp(rz, Math.PI, e);
       }, () => this.cardRoot.remove(c.group));
     });
+    this.discard.landing = performance.now() + (0.5 + list.length * 0.04) * 1000;
     this.sound?.cardSlide(this.panOf(new THREE.Vector3(DISCARD.x, 0, DISCARD.z)));
   }
 

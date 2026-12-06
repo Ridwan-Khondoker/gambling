@@ -1083,10 +1083,13 @@ const sd = $('#settingsDialog');
 const sf = $('#settingsForm');
 $('#settingsBtn').addEventListener('click', () => {
   const s = app.state.settings;
-  sf.betTime.value = String(s.betTime);
-  if (!sf.betTime.value) {
-    sf.betTime.insertAdjacentHTML('beforeend', `<option value="${s.betTime}">${s.betTime} seconds</option>`);
-    sf.betTime.value = String(s.betTime);
+  for (const name of ['betTime', 'bacBetTime']) {
+    const v = String(s[name] ?? '');
+    sf[name].value = v;
+    if (!sf[name].value && v) {
+      sf[name].insertAdjacentHTML('beforeend', `<option value="${v}">${v} seconds</option>`);
+      sf[name].value = v;
+    }
   }
   sf.startingChips.value = s.startingChips;
   sf.minBet.value = s.minBet;
@@ -1101,6 +1104,7 @@ sf.addEventListener('submit', async (e) => {
   e.preventDefault();
   const settings = {
     betTime: Number(sf.betTime.value),
+    bacBetTime: Number(sf.bacBetTime.value),
     startingChips: Number(sf.startingChips.value),
     minBet: Number(sf.minBet.value),
     maxBet: Number(sf.maxBet.value),

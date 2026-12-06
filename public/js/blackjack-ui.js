@@ -4,7 +4,7 @@
 // sitting where, the chip dock while betting, and Hit / Stand / Double / Split
 // when it is your turn.
 import { Blackjack3D } from './blackjack3d.js';
-import { insuranceCost } from './blackjack-rules.js';
+import { insuranceCost, bjDiscards } from './blackjack-rules.js';
 import { formatChips, shortChips } from './bets.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -192,6 +192,7 @@ export class BlackjackView {
         hands: bj.hands.map((h) => ({ ...h, mine: h.playerId === me })),
         dealer: bj.dealer,
         turn: bj.turn,
+        discards: bjDiscards(bj),
         clockOffset: this.ctx.clockOffset(),
       },
       animate,

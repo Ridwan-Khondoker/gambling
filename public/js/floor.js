@@ -3,7 +3,8 @@
 // seat with the player sitting in it. Pointing at a table opens its plate;
 // choosing it takes you to your seat.
 import { Lobby3D } from './lobby3d.js';
-import { cardName } from './baccarat-rules.js';
+import { cardName, bacDiscards } from './baccarat-rules.js';
+import { bjDiscards } from './blackjack-rules.js';
 import { formatChips, shortChips, colorOf } from './bets.js';
 import { MACHINE_NAMES, MACHINE_COLORS, betLevels } from './slots-rules.js';
 
@@ -199,6 +200,7 @@ export class Floor {
         }
       }
       this.lobby.setBlackjack(hands, dealer, stacks);
+      this.lobby.setDiscards?.({ baccarat: bacDiscards(bac), blackjack: bjDiscards(bj) });
     }
 
     // seat tags

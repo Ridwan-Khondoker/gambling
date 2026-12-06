@@ -85,3 +85,10 @@ export function bacReturn(key, amount, winner) {
 }
 
 export const cardName = (c) => `${c.r}${c.s}`;
+
+/** Cards in the discard holder, from a table snapshot: everything out of the shoe that is not on the felt. */
+export function bacDiscards(bac) {
+  const onTable = bac.hand ? bac.hand.player.filter(Boolean).length + bac.hand.banker.filter(Boolean).length : 0;
+  if (!bac.shoe?.no) return 0; // no shoe yet
+  return Math.max(0, DECKS * 52 - bac.shoe.left - onTable);
+}
