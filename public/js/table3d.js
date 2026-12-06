@@ -801,8 +801,8 @@ export class Table3D {
     this.burst(toWorld(a.x, a.y), new THREE.Color(color).getHex(), 0.16, 0.6);
   }
 
-  /** Floating "+amount" text over a spot. */
-  floatText(key, text, cls = '') {
+  /** Floating text over a spot (markup: what the bet paid, with the profit under it). */
+  floatText(key, html, cls = '') {
     const a = LY.anchors.get(key);
     if (!a) return;
     let top = 0;
@@ -810,7 +810,7 @@ export class Table3D {
     const p = toWorld(a.x, a.y, top + 0.05, this.v).project(this.camera);
     const node = document.createElement('div');
     node.className = `float ${cls}`;
-    node.textContent = text;
+    node.innerHTML = html;
     node.style.left = `${((p.x + 1) / 2) * this.size.w}px`;
     node.style.top = `${((1 - p.y) / 2) * this.size.h}px`;
     this.fx.appendChild(node);

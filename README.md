@@ -139,6 +139,7 @@ public/js/baccarat3d.js  baccarat 3D table: cards, chip stacks, camera, input
 public/js/blackjack-ui.js blackjack HUD: clock and turns, dealer's last rounds, the call, hand totals, Hit/Stand/Double/Split
 public/js/blackjack3d.js blackjack 3D table: dealing, splits, chip stacks, camera, input
 public/js/skip-ui.js     the Skip button at baccarat and blackjack: its label and who it is waiting on
+public/js/win-text.js    how a win reads at every table: the total paid, with the net profit under it
 public/js/slots-ui.js    slots HUD: bet and spin dock, win banners and count-ups, free spins, auto play, paytable
 public/js/slots3d.js     slots 3D room: your machine and its neighbours, camera, coin showers, input
 public/js/slot-machine.js a 3D slot machine: cabinet, spinning reel drums, win lines, meter, lever (also on the floor)

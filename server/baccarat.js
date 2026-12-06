@@ -365,7 +365,7 @@ export class BaccaratTable {
     const call = winner === 'tie' ? `Tie at ${player}` : `${winner === 'banker' ? 'Banker' : 'Player'} wins ${Math.max(player, banker)} to ${Math.min(player, banker)}`;
     const winners = payouts.filter((x) => x.net > 0);
     this.room.addLog(
-      `Baccarat coup ${round}: ${call}${winners.length ? ` — ${winners.map((w) => `${w.name} +${formatChips(w.net)}`).join(', ')}` : '.'}`,
+      `Baccarat coup ${round}: ${call}${winners.length ? ` — ${winners.map((w) => `${w.name} won ${formatChips(w.returned)} (+${formatChips(w.net)})`).join(', ')}` : '.'}`,
     );
     this.setPhase('payout', this.timings.payoutMs);
     this.schedule(this.timings.payoutMs, () => this.nextRound());

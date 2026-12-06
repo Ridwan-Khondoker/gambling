@@ -7,6 +7,7 @@ import { Blackjack3D } from './blackjack3d.js';
 import { insuranceCost, bjDiscards } from './blackjack-rules.js';
 import { formatChips, shortChips } from './bets.js';
 import { renderSkip } from './skip-ui.js';
+import { youResult, othersResult, floatHtml } from './win-text.js';
 
 const CARD_HOLD_MS = 1800; // how long the camera stays on the cards once the round is settled
 
@@ -455,18 +456,8 @@ export class BlackjackView {
       meta = round.hands.length ? `${won} of ${round.hands.length} ${round.hands.length === 1 ? 'hand' : 'hands'} won` : '';
     }
     const mine = round.payouts.find((p) => p.playerId === me);
-    let you;
-    if (!mine) you = '<span class="none">You sat this one out</span>';
-    else if (mine.net > 0) you = `<span class="win">You won +${formatChips(mine.net)}</span>`;
-    else if (mine.net === 0) you = '<span class="even">You broke even</span>';
-    else you = `<span class="lose">You lost ${formatChips(-mine.net)}</span>`;
-    const others = round.payouts.filter((p) => p.playerId !== me && p.net > 0);
-    const othersHtml = others.length
-      ? `<span class="ann-others">${others
-          .slice(0, 2)
-          .map((p) => `${esc(p.name)} +${shortChips(p.net)}`)
-          .join(' · ')}${others.length > 2 ? ` · +${others.length - 2} more` : ''}</span>`
-      : '';
+    const you = youResult(mine);
+    const othersHtml = othersResult(round.payouts, me);
     const a = this.el.announce;
     a.className = `announce bj d-${kind}`;
     a.innerHTML = `
@@ -491,7 +482,7 @@ export class BlackjackView {
     this.shownResult = null;
   }
 
-  /** Payout: "+amount" over each of my winning hands (and insurance), and the chime. */
+  /** Payout: what each of my winning hands (and insurance) paid, with the profit under it, and the chime. */
   payMe(round) {
     const mine = round.payouts.find((p) => p.playerId === this.ctx.me());
     if (!mine || mine.returned <= 0 || this.mySeat() === null) return;
@@ -501,14 +492,14 @@ export class BlackjackView {
     let i = 0;
     for (const h of hands) {
       const wins = [];
-      if (h.returned > h.bet) wins.push([this.scene.stakePoint(h.seat, h.index, n), h.returned - h.bet]);
-      if (h.insuranceReturned > (h.insurance ?? 0)) wins.push([this.scene.insurancePoint(h.seat), h.insuranceReturned - h.insurance]);
-      for (const [pt, amt] of wins) {
+      if (h.returned > h.bet) wins.push([this.scene.stakePoint(h.seat, h.index, n), h.returned, h.bet]);
+      if (h.insuranceReturned > (h.insurance ?? 0)) wins.push([this.scene.insurancePoint(h.seat), h.insuranceReturned, h.insurance]);
+      for (const [pt, paid, staked] of wins) {
         setTimeout(() => {
           const s = this.scene.screenOf(pt);
           const f = document.createElement('div');
           f.className = `float${big ? ' big' : ''}`;
-          f.textContent = `+${shortChips(amt)}`;
+          f.innerHTML = floatHtml(paid, paid - staked);
           f.style.left = `${s.x}px`;
           f.style.top = `${s.y}px`;
           this.el.floats.appendChild(f);

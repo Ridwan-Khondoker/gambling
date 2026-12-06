@@ -5,6 +5,7 @@ import { Baccarat3D } from './baccarat3d.js';
 import { BAC_BETS, bacReturn, bacDiscards } from './baccarat-rules.js';
 import { formatChips, shortChips } from './bets.js';
 import { renderSkip } from './skip-ui.js';
+import { youResult, othersResult, floatHtml } from './win-text.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -367,18 +368,8 @@ export class BaccaratView {
         ? `${hand.natural ? 'Naturals · ' : ''}Player and Banker bets come back`
         : `${Math.max(hand.player, hand.banker)} to ${Math.min(hand.player, hand.banker)}${hand.natural ? ' · natural' : ''}`;
     const mine = hand.payouts.find((p) => p.playerId === this.ctx.me());
-    let you;
-    if (!mine) you = '<span class="none">You sat this one out</span>';
-    else if (mine.net > 0) you = `<span class="win">You won +${formatChips(mine.net)}</span>`;
-    else if (mine.net === 0) you = '<span class="even">You broke even</span>';
-    else you = `<span class="lose">You lost ${formatChips(-mine.net)}</span>`;
-    const others = hand.payouts.filter((p) => p.playerId !== this.ctx.me() && p.net > 0);
-    const othersHtml = others.length
-      ? `<span class="ann-others">${others
-          .slice(0, 2)
-          .map((p) => `${esc(p.name)} +${shortChips(p.net)}`)
-          .join(' · ')}${others.length > 2 ? ` · +${others.length - 2} more` : ''}</span>`
-      : '';
+    const you = youResult(mine);
+    const othersHtml = othersResult(hand.payouts, this.ctx.me());
     const a = this.el.announce;
     a.className = `announce bac w-${w}`;
     a.innerHTML = `
@@ -403,21 +394,27 @@ export class BaccaratView {
     this.shownResult = null;
   }
 
-  /** Payout: "+95" over each of my winning bets, and the chime. */
+  /** Payout: what each of my winning bets paid, with the profit under it, and the chime. */
   payMe(hand) {
     const mine = hand.payouts.find((p) => p.playerId === this.ctx.me());
     const seat = this.mySeat();
     if (!mine || mine.returned <= 0 || seat === null) return;
     const byKey = new Map();
-    for (const b of hand.bets) if (b.playerId === this.ctx.me() && b.returned > b.amount) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned - b.amount);
+    for (const b of hand.bets) {
+      if (b.playerId !== this.ctx.me() || b.returned <= b.amount) continue;
+      const w = byKey.get(b.key) ?? { returned: 0, amount: 0 };
+      w.returned += b.returned;
+      w.amount += b.amount;
+      byKey.set(b.key, w);
+    }
     const big = mine.net >= mine.wagered * 5;
     let i = 0;
-    for (const [key, amt] of byKey) {
+    for (const [key, w] of byKey) {
       setTimeout(() => {
         const s = this.scene.screenOfSpot(seat, key);
         const f = document.createElement('div');
         f.className = `float${big ? ' big' : ''}`;
-        f.textContent = `+${shortChips(amt)}`;
+        f.innerHTML = floatHtml(w.returned, w.returned - w.amount);
         f.style.left = `${s.x}px`;
         f.style.top = `${s.y}px`;
         this.el.floats.appendChild(f);

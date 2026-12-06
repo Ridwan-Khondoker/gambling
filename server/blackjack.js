@@ -618,7 +618,7 @@ export class BlackjackTable {
     const call = dealer.blackjack ? 'dealer has blackjack' : dealer.bust ? `dealer busts with ${dealer.total}` : `dealer stands on ${dealer.total}`;
     const winners = payouts.filter((x) => x.net > 0);
     this.room.addLog(
-      `Blackjack round ${round}: ${call}${winners.length ? ` — ${winners.map((w) => `${w.name} +${formatChips(w.net)}`).join(', ')}` : '.'}`,
+      `Blackjack round ${round}: ${call}${winners.length ? ` — ${winners.map((w) => `${w.name} won ${formatChips(w.returned)} (+${formatChips(w.net)})`).join(', ')}` : '.'}`,
     );
     this.setPhase('payout', this.timings.payoutMs);
     this.schedule(this.timings.payoutMs, () => this.nextRound());

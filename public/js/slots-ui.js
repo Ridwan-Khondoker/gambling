@@ -6,6 +6,7 @@ import { LINE_COLORS } from './slot-machine.js';
 import { drawSymbol } from './slot-art.js';
 import { SYMBOLS, LINES, REELS, ROWS, SCATTER_PAYS, FREE_SPINS, FREE_MULT, MACHINE_NAMES, betLevels, theory } from './slots-rules.js';
 import { formatChips, shortChips } from './bets.js';
+import { floatHtml, signed } from './win-text.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -45,6 +46,7 @@ export class SlotsView {
       banner: $('#slBanner'),
       bannerKicker: $('#slBannerKicker'),
       bannerAmount: $('#slBannerAmount'),
+      bannerNet: $('#slBannerNet'),
       bannerSub: $('#slBannerSub'),
       controls: $('.controls', this.stage),
       bet: $('#slBet'),
@@ -512,11 +514,11 @@ export class SlotsView {
       if (tier) {
         m?.celebrate(1);
         this.scene.coinShower(this.mySeat(), Math.min(1, ratio / 50));
-        this.showBanner(tier[1], spin.total, spin.free ? `Free spin · pays double` : this.lineText(spin, -1), dur * 1000 + 1600, true);
+        this.showBanner(tier[1], spin.total, spin.free ? `Free spin · pays double` : this.lineText(spin, -1), dur * 1000 + 1600, true, this.netOf(spin));
         wait = dur * 1000 + 1200;
       } else {
         m?.celebrate(Math.min(0.6, ratio / 8));
-        this.float(spin.total, ratio >= 3);
+        this.float(spin.total, this.netOf(spin), ratio >= 3);
         wait = ratio >= 3 ? 900 : 300;
       }
     } else {
@@ -535,7 +537,7 @@ export class SlotsView {
       wait += 3000;
     } else if (spin.freeDone) {
       const won = spin.freeDone.won;
-      setTimeout(() => this.showBanner('Free spins paid', won, `${spin.freeDone.total} spins at ${formatChips(spin.bet)}`, 3200, won > 0), wait + 400);
+      setTimeout(() => this.showBanner('Free spins paid', won, `${spin.freeDone.total} spins at ${formatChips(spin.bet)}`, 3200, won > 0, won), wait + 400);
       wait += 3600;
     }
     this.renderButtons();
@@ -580,24 +582,33 @@ export class SlotsView {
 
   // ------------------------------------------------------------------ celebrations
 
-  float(amount, big) {
+  /** What a spin made you: its win, less the bet unless it was a free spin. */
+  netOf(spin) {
+    return spin.total - (spin.free ? 0 : spin.bet);
+  }
+
+  /** A small win floats up off your reels: what it paid, with the profit under it. */
+  float(amount, net, big) {
     const seat = this.mySeat();
     if (seat === null) return;
     const s = this.scene.screenOf(this.scene.windowPoint(seat));
     const f = document.createElement('div');
     f.className = `float${big ? ' big' : ''}`;
-    f.textContent = `+${formatChips(amount)}`;
+    f.innerHTML = floatHtml(amount, net);
     f.style.left = `${s.x}px`;
     f.style.top = `${s.y}px`;
     this.el.floats.appendChild(f);
     setTimeout(() => f.remove(), 2500);
   }
 
-  /** The banner over your reels: a title, an amount counting up (or none), a line under it. */
-  showBanner(title, amount, sub, ms, count) {
+  /** The banner over your reels: a title, an amount counting up (or none), the net profit, a line under it. */
+  showBanner(title, amount, sub, ms, count, net = null) {
     const b = this.el.banner;
     this.el.bannerKicker.textContent = title;
     this.el.bannerSub.textContent = sub ?? '';
+    this.el.bannerNet.hidden = net === null || !amount;
+    this.el.bannerNet.textContent = net === null ? '' : net > 0 ? `Net profit ${signed(net)}` : net < 0 ? `Net loss ${signed(net)}` : 'Broke even';
+    this.el.bannerNet.className = net > 0 ? 'up' : net < 0 ? 'down' : '';
     this.el.bannerAmount.hidden = amount === null || amount === undefined;
     this.bannerCount = amount ? { to: amount, t0: performance.now(), dur: count ? Math.max(600, ms - 1600) : 1 } : null;
     this.el.bannerAmount.textContent = amount ? formatChips(count ? 0 : amount) : '';

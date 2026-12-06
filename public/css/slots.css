@@ -45,6 +45,14 @@
 }
 #slBannerAmount[hidden] { display: none; }
 #slBannerSub { top: 38px; font-size: 13px; color: rgba(243,221,155,.85); }
+#slBannerNet { top: 30px; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: rgba(243,221,155,.9); }
+#slBannerNet.up { color: #7ee2ae; }
+#slBannerNet.down { color: #ff8a8f; }
+#slBannerNet[hidden] { display: none; }
+.sl-banner:has(#slBannerNet:not([hidden]))::before { height: 172px; }
+.sl-banner:has(#slBannerNet:not([hidden])) #slBannerKicker { top: -68px; }
+.sl-banner:has(#slBannerNet:not([hidden])) #slBannerAmount { top: -34px; }
+.sl-banner:has(#slBannerNet:not([hidden])) #slBannerSub { top: 54px; }
 .sl-banner:has(#slBannerAmount[hidden]) #slBannerKicker { top: -32px; font-size: 32px; }
 .sl-banner:has(#slBannerAmount[hidden]) #slBannerSub { top: 18px; font-size: 14px; }
 .sl-banner.show { animation: slBanner .5s cubic-bezier(.2,1.5,.4,1) forwards; pointer-events: auto; cursor: pointer; }
@@ -155,6 +163,7 @@
 .table-area.compact #slBannerAmount { font-size: 40px; top: -20px; }
 .table-area.compact #slBannerSub { top: 30px; font-size: 11.5px; }
 .table-area.compact .sl-banner::before { height: 124px; }
+.table-area.compact .sl-banner:has(#slBannerNet:not([hidden]))::before { height: 156px; }
 .table-area.compact .sl-pay-grid { grid-template-columns: minmax(0, 1fr); }
 .table-area.compact .sl-lines { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .table-area.compact .sl-line { grid-template-columns: minmax(0, 1fr); justify-items: center; }

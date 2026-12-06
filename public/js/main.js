@@ -6,6 +6,7 @@ import { Floor, TABLES } from './floor.js';
 import { BaccaratView } from './baccarat-ui.js';
 import { BlackjackView } from './blackjack-ui.js';
 import { SlotsView } from './slots-ui.js';
+import { youResult, othersResult, floatHtml } from './win-text.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -812,19 +813,7 @@ function announceDetails(round, live) {
   table.setMarker(round.number, live || app.state?.phase === 'results');
 
   const mine = round.payouts.find((p) => p.playerId === app.me);
-  let you;
-  if (!mine) you = '<span class="none">You sat this one out</span>';
-  else if (mine.net > 0) you = `<span class="win">You won +${formatChips(mine.net)}</span>`;
-  else if (mine.net === 0) you = '<span class="even">Push — you broke even</span>';
-  else you = `<span class="lose">You lost ${formatChips(-mine.net)}</span>`;
-  const others = round.payouts.filter((p) => p.playerId !== app.me && p.net > 0);
-  const othersHtml = others.length
-    ? `<span class="ann-others">${others
-        .slice(0, 2)
-        .map((p) => `${esc(p.name)} +${shortChips(p.net)}`)
-        .join(' · ')}${others.length > 2 ? ` · +${others.length - 2} more` : ''}</span>`
-    : '';
-  $('.ann-you', el.announce).innerHTML = you + othersHtml;
+  $('.ann-you', el.announce).innerHTML = youResult(mine) + othersResult(round.payouts, app.me);
   el.announce.classList.add('full');
   // Losing chips are swept a moment after the marker goes down.
   if (live && mine && mine.net < 0) setTimeout(() => rsound.lose(), 1300);
@@ -836,10 +825,14 @@ function payWinners(round) {
   if (!mine || mine.returned <= 0) return;
   const byKey = new Map();
   for (const b of round.bets) {
-    if (b.playerId === app.me && b.returned > b.amount) byKey.set(b.key, (byKey.get(b.key) ?? 0) + b.returned - b.amount);
+    if (b.playerId !== app.me || b.returned <= b.amount) continue;
+    const w = byKey.get(b.key) ?? { returned: 0, amount: 0 };
+    w.returned += b.returned;
+    w.amount += b.amount;
+    byKey.set(b.key, w);
   }
   const big = mine.net >= mine.wagered * 8;
-  for (const [key, amt] of byKey) table.floatText(key, `+${shortChips(amt)}`, big ? 'big' : '');
+  for (const [key, w] of byKey) table.floatText(key, floatHtml(w.returned, w.returned - w.amount), big ? 'big' : '');
   if (mine.net > 0) {
     rsound.win(big);
     table.celebrate(big);

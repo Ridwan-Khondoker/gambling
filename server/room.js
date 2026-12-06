@@ -538,7 +538,7 @@ export class Room {
     const headline = `Roulette round ${round}: ${number} ${color}`;
     this.addLog(
       winners.length
-        ? `${headline} — ${winners.map((w) => `${w.name} +${formatChips(w.net)}`).join(', ')}`
+        ? `${headline} — ${winners.map((w) => `${w.name} won ${formatChips(w.returned)} (+${formatChips(w.net)})`).join(', ')}`
         : `${headline}${payouts.length ? ' — house sweeps the table' : ''}.`,
     );
 
