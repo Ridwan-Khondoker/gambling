@@ -1,6 +1,6 @@
 /* Casino floor: the 3D room with name plates over each table, seated friends, and the who's-where panel. */
 .casino .floor-area { background: #080605; }
-.casino .floor-area::after { background: radial-gradient(95% 90% at calc(50% - var(--panel-w, 0px) / 2) 50%, transparent 58%, rgba(4,3,2,.7) 100%); }
+.casino .floor-area::after { background: radial-gradient(95% 90% at 50% 50%, transparent 58%, rgba(4,3,2,.7) 100%); }
 
 .wallet {
   display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 5px 14px 5px 6px;
@@ -25,12 +25,18 @@
 }
 .floor-sub { margin: 0; font-size: 13.5px; color: var(--muted); }
 .floor-hint {
-  position: absolute; z-index: 4; bottom: 16px; left: 0; right: var(--panel-w, 0px); margin: auto; width: max-content; max-width: calc(100% - 32px);
+  position: absolute; z-index: 4; bottom: 16px; left: 0; right: 0; margin: auto; width: max-content; max-width: calc(100% - 32px);
   padding: 8px 16px; border-radius: 999px; font-size: 13px; color: #d9d2c1; text-align: center; pointer-events: none;
   background: rgba(8,7,6,.6); border: 1px solid var(--line); backdrop-filter: blur(6px); transition: opacity .4s;
 }
 body.flying .floor-head, body.flying .floor-hint, body.flying .plates { opacity: 0; pointer-events: none; }
 .floor-head, .floor-hint { z-index: 4; }
+
+/* On wide screens the side panel lies over the room: its empty space lets the floor be pointed at and dragged. */
+@media (min-width: 1101px) {
+  body[data-view="floor"] .side-panel { pointer-events: none; }
+  body[data-view="floor"] .side-panel :is(.tabs, .requests > *, .players > *, .panel-foot, .chat-list > *, .quick-reacts, .chat-form, .log-list > *) { pointer-events: auto; }
+}
 
 /* name plates over the tables */
 .plates { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; transition: opacity .35s; }

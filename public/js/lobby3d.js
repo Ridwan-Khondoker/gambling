@@ -69,7 +69,8 @@ export class Lobby3D {
    * @param {object} opts
    * @param {(id: string|null) => void} opts.onHover
    * @param {(id: string) => void} opts.onSelect
-   * @param {() => {left:number,right:number,top:number,bottom:number}} opts.safeArea  px kept clear of the panel and HUD
+   * @param {() => {left:number,right:number,top:number,bottom:number}} opts.safeArea  px of the wide shot kept clear of the HUD
+   * @param {() => number} [opts.panelInset]  px of the side panel, kept clear once the camera closes in on a table
    * @param {(lobby: Lobby3D) => void} opts.onFrame  after each render, to move the plates
    */
   constructor(stage, opts = {}) {
@@ -702,7 +703,7 @@ export class Lobby3D {
     return this.size.w / this.size.h < 0.9;
   }
 
-  /** The wide shot of the room, fitted to the part of the screen not covered by the panel or HUD. */
+  /** The wide shot of the room, fitted to the part of the screen not covered by the HUD. */
   homeShot() {
     const { w, h } = this.size;
     const s = this.opts.safeArea?.() ?? { left: 0, right: 0, top: 0, bottom: 0 };
@@ -744,7 +745,9 @@ export class Lobby3D {
         box.y0 = Math.min(box.y0, ty);
         box.y1 = Math.max(box.y1, ty);
       }
-      return box.x1 - box.x0 <= 2 * tanH * 0.94 && box.y1 - box.y0 <= 2 * tanV * 0.94;
+      // wide screens keep the room's own axis (the carpet, the sign) in the middle, so fit both halves
+      const wide = portrait ? box.x1 - box.x0 : 2 * Math.max(-box.x0, box.x1);
+      return wide <= 2 * tanH * 0.94 && box.y1 - box.y0 <= 2 * tanV * 0.94;
     };
     let lo = 2;
     let hi = 40;
@@ -755,7 +758,8 @@ export class Lobby3D {
     }
     measure(hi);
     // shift the lens so the fitted extent sits in the middle of the free part of the screen
-    const cx = (box.x0 + box.x1) / 2;
+    // (on wide screens only up and down: the room's axis stays on the centre line)
+    const cx = portrait ? (box.x0 + box.x1) / 2 : 0;
     const cy = (box.y0 + box.y1) / 2;
     const ox = (cx / (tanFull * (w / h))) * (w / 2) + (s.right - s.left) / 2;
     const oy = (-cy / tanFull) * (h / 2) + (s.bottom - s.top) / 2;
@@ -812,10 +816,10 @@ export class Lobby3D {
     this.camera.position.copy(pos);
     this.camera.lookAt(target);
     this.curTarget = target;
-    // the lens shift that keeps the room clear of the panel fades out as we close in on a table
+    // the wide shot is centred on the window; closing in on a table, the shot slides clear of the side panel
     const { w, h } = this.size;
-    const sa = this.opts.safeArea?.() ?? { left: 0, right: 0 };
-    this.camera.setViewOffset(w, h, lerp(home.ox, (sa.right - sa.left) / 2, k), home.oy * (1 - k), w, h);
+    const inset = this.opts.panelInset?.() ?? 0;
+    this.camera.setViewOffset(w, h, lerp(home.ox, inset / 2, k), home.oy * (1 - k), w, h);
     this.closeness = k;
   }
 

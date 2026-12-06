@@ -42,7 +42,10 @@ export class Floor {
         onHover: (id) => this.onHover(id),
         onSelect: (id) => this.ctx.onChoose(id),
         onFrame: (lb) => this.onFrame(lb),
-        safeArea: () => ({ left: 0, right: this.ctx.panelInset(), top: 14, bottom: 58 }),
+        // the room is centred on the whole window; the side panel floats over it
+        safeArea: () => ({ left: 0, right: 0, top: 14, bottom: 58 }),
+        // close to a table the shot moves clear of the panel, to land where the table's own view starts
+        panelInset: () => this.ctx.panelInset(),
       });
     } catch (err) {
       console.error(err);
