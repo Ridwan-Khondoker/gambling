@@ -11,7 +11,10 @@ import { Wheel3D } from './wheel3d.js';
 import { ChipKit } from './chips3d.js';
 import { drawFelt, makeCanvas, carpetCanvas, glowCanvas } from './textures.js';
 import { blackjackFelt, baccaratFelt, wallCanvas, signCanvas, plaqueCanvas, slotScreen, beamCanvas, runnerCanvas } from './casino-textures.js';
-import { CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, bacCardSpot } from './casino-kit.js';
+import {
+  CasinoKit, TABLE_H, flat, rrPoints, BAC, BAC_BOX, bacPlaces, bacSpot, bacCardSpot,
+  BJ, BJ_BOX, BJ_SEAT_ANGLES, bjPoints, bjBand, bjSeat, bjCardSpot, bjChipSpot, bjInsuranceSpot, bjDealerSpot,
+} from './casino-kit.js';
 
 const DEG = Math.PI / 180;
 const CEIL = 4.6;
@@ -27,38 +30,9 @@ const LX0 = -0.62;
 const LZ0 = (-LY.H * K) / 2;
 const WX = -1.24;
 const RFELT = { x0: -1.76, x1: 1.72, z0: -0.64, z1: 0.64, r: 0.3 };
-// Blackjack: an arc of radius R round the dealer, cut by the dealer's edge at z = -D.
-const BJ = { R: 1.0, D: 0.16 };
 
 // ------------------------------------------------------------------ outlines (lists of [x, z])
 
-function bjPoints(off = 0, seg = 72) {
-  const R = BJ.R + off;
-  const d = BJ.D + off;
-  const t0 = Math.asin(d / R);
-  const pts = [];
-  for (let i = 0; i <= seg; i++) {
-    const th = -t0 + (i / seg) * (Math.PI + 2 * t0);
-    pts.push([R * Math.cos(th), R * Math.sin(th)]);
-  }
-  return pts; // the dealer's straight edge closes it
-}
-
-/** A band along the blackjack arc between radii r1 and r2, ending at the dealer's edge z = -cut. */
-function bjBand(r1, r2, cut, seg = 72) {
-  const pts = [];
-  const t2 = Math.asin(cut / r2);
-  const t1 = Math.asin(cut / r1);
-  for (let i = 0; i <= seg; i++) {
-    const th = -t2 + (i / seg) * (Math.PI + 2 * t2);
-    pts.push([r2 * Math.cos(th), r2 * Math.sin(th)]);
-  }
-  for (let i = seg; i >= 0; i--) {
-    const th = -t1 + (i / seg) * (Math.PI + 2 * t1);
-    pts.push([r1 * Math.cos(th), r1 * Math.sin(th)]);
-  }
-  return pts;
-}
 
 
 // ------------------------------------------------------------------ the floor
@@ -432,8 +406,8 @@ export class Lobby3D {
     group.position.set(-3.35, TABLE_H, 0.75);
     group.rotation.y = 0.42;
     this.scene.add(group);
-    const box = { x0: -BJ.R, x1: BJ.R, z0: -BJ.D, z1: BJ.R };
-    const seatAngles = Array.from({ length: 7 }, (_, i) => Math.PI / 2 + 1.1 - (i * 2.2) / 6);
+    const box = BJ_BOX;
+    const seatAngles = BJ_SEAT_ANGLES;
     this.bjFelt = makeCanvas(2048, Math.round((2048 * (box.z1 - box.z0)) / (box.x1 - box.x0)));
     this.bjSeats = seatAngles;
     this.bjBox = box;
@@ -446,6 +420,9 @@ export class Lobby3D {
       feltMat,
       band: (o1, o2) => bjBand(BJ.R + o1, BJ.R + o2, BJ.D),
     });
+    this.bjCards = new THREE.Group();
+    this.bjChips = new THREE.Group();
+    group.add(this.bjCards, this.bjChips);
 
     this.kit.rack(group, 0, -0.07);
     this.kit.shoe(group, 0.64, 0.02, -0.55);
@@ -712,6 +689,50 @@ export class Lobby3D {
         st.position.set(at.x, 0, at.z);
         this.chipKit.fill(st, s.amount, { yaw: Math.PI / 2, seed: s.seat * 3 + s.amount });
         this.bacChips.add(st);
+      }
+    }
+  }
+
+  /**
+   * The blackjack table: each hand's cards (the dealer's hole card face down), and the chips in the
+   * betting circles. `hands` = [{ seat, index, of, cards: [code] }], `dealer` = [code|'back'],
+   * `stacks` = [{ seat, index, of, amount, insurance? }].
+   */
+  setBlackjack(hands, dealer, stacks) {
+    const cardSig = `${hands.map((h) => `${h.seat}.${h.index}.${h.of}:${h.cards.join('.')}`).join('|')}/${dealer.join('.')}`;
+    if (cardSig !== this.bjCardSig) {
+      this.bjCardSig = cardSig;
+      this.bjCards.clear();
+      const S = 1.1;
+      for (const h of hands) {
+        h.cards.forEach((code, j) => {
+          const spot = bjCardSpot(h.seat, h.index, h.of, j, S);
+          const c = this.kit.card(code);
+          c.scale.setScalar(S);
+          c.position.set(spot.x, 0.0016 + j * 0.0004, spot.z);
+          c.rotation.y = spot.yaw;
+          this.bjCards.add(c);
+        });
+      }
+      dealer.forEach((code, j) => {
+        const spot = bjDealerSpot(j, dealer.length, 1.2);
+        const c = this.kit.card(code);
+        c.scale.setScalar(1.2);
+        c.position.set(spot.x, 0.0016 + j * 0.0004, spot.z);
+        this.bjCards.add(c);
+      });
+    }
+    const chipSig = stacks.map((s) => `${s.seat}.${s.index}.${s.of}${s.insurance ? 'i' : ''}=${s.amount}`).join(',');
+    if (chipSig !== this.bjChipSig) {
+      this.bjChipSig = chipSig;
+      this.bjChips.clear();
+      for (const s of stacks) {
+        if (!bjSeat(s.seat)) continue;
+        const at = s.insurance ? bjInsuranceSpot(s.seat) : bjChipSpot(s.seat, s.index, s.of);
+        const st = new THREE.Group();
+        st.position.set(at.x, 0, at.z);
+        this.chipKit.fill(st, s.amount, { yaw: Math.PI / 2, seed: s.seat * 5 + s.index + s.amount });
+        this.bjChips.add(st);
       }
     }
   }

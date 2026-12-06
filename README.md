@@ -1,12 +1,12 @@
 # The Back Room — a multiplayer casino
 
-A private casino for you and your friends: a 3D casino floor with a roulette table and a baccarat table, one shared bank of chips, and chat for the whole room. Play chips only: no real money and no cash-out.
+A private casino for you and your friends: a 3D casino floor with roulette, baccarat and blackjack tables, one shared bank of chips, and chat for the whole room. Play chips only: no real money and no cash-out.
 
 ## What's in it
 
 - **Rooms.** Open a room and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per room, sharing one chat and one log.
-- **One bankroll for every game.** Each player starts with 10,000 chips, and that one balance is good at every table: win at baccarat, bet it at roulette. It shows in the top bar on every screen, in each table's balance box and in the players list, and they all move together. There is nothing to convert.
-- **The casino floor.** After you join, you land on the floor: a lamp-lit room with the tables, a bar and a row of slot machines. Point at a table (or tap it on a phone) and it lights up with a plate showing who is playing, the countdown and the last results. Click again to sit down and the camera flies you into your seat. The **Casino floor** button in the top bar takes you back. Roulette and baccarat are open; blackjack is marked *Opening soon* and the slots *Coming soon*.
+- **One bankroll for every game.** Each player starts with 10,000 chips, and that one balance is good at every table: win at baccarat, bet it at blackjack or roulette. It shows in the top bar on every screen, in each table's balance box and in the players list, and they all move together. There is nothing to convert.
+- **The casino floor.** After you join, you land on the floor: a lamp-lit room with the tables, a bar and a row of slot machines. Point at a table (or tap it on a phone) and it lights up with a plate showing who is playing, the countdown and the last results. Click again to sit down and the camera flies you into your seat. The **Casino floor** button in the top bar takes you back. Roulette, baccarat and blackjack are open; the slots are marked *Coming soon*.
 - **One table at a time.** Each table runs its own rounds. You sit at one table at a time, and leaving a table during betting hands back any bets you have not played yet. Others' avatars show where they are sitting, on the floor and at the table.
 - **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the room, or reset everyone.
 
@@ -35,24 +35,53 @@ A private casino for you and your friends: a 3D casino floor with a roulette tab
 - **Scoreboard.** A bead road of the last coups (red Banker, blue Player, green Tie; a dot marks a natural), with Banker/Tie/Player counts.
 - **Same rhythm as roulette.** Betting window, deal, result call (with your win or loss), then payout, all on the server's clock. Rebet and ×2 bring back or double your last coup's bets.
 
+### Blackjack
+
+- **Seven seats, one hand each.** Seats fill from the middle of the table outward, and an offline player gives up their seat on a full table, as at baccarat. During the betting window you stack chips in your circle: one bet per seat, within the table minimum and maximum per hand. Rebet and ×2 bring back or double your last round's bet.
+- **The deal.** Six decks (312 cards), shuffled by the server with `crypto.randomInt`; a fresh shoe comes in before a round when fewer than 60 cards are left. The dealer deals from first base (the seat on the dealer's left) round to the last seat: one card to every bet, the dealer's upcard, a second card to every bet, then the dealer's hole card face down. The hole card is only sent to the browsers when it is turned over.
+- **Card values.** Aces count 1 or 11, 2-9 their pips, tens and picture cards 10. A hand with an ace counted as 11 is *soft*. Two cards making 21 are a blackjack.
+- **Insurance.** When the dealer shows an ace, everyone with a hand is offered insurance for half their bet (rounded down), if they have the chips to cover it. It pays 2 to 1 if the dealer has blackjack and is lost otherwise. The offer closes after 8 seconds, or as soon as everyone has answered.
+- **The peek.** Under an ace or a ten-value card the dealer checks for blackjack. With one, the hole card is turned straight away and the round ends: a player blackjack pushes, every other hand loses, and insurance is paid.
+- **Your turn.** Hands play in seat order, first base first. On your turn you can:
+  - **Hit**: take a card. Over 21 is a bust and loses at once; reaching 21 stands by itself.
+  - **Stand**: keep your total.
+  - **Double**: on any first two cards, including after a split. You put up your bet again, take exactly one more card, and stand.
+  - **Split**: two cards of the same value (a king and a queen count) become two hands, each with its own bet of the same size. You can split up to 4 hands. Split aces get one card each and stand. 21 on a split hand is not a blackjack and pays 1 to 1.
+- **Turns and timers.** Each decision has a 15-second clock, reset after every hit; a player who is offline gets 3 seconds. If the clock runs out, the hand stands. A player who leaves the table or the room mid-round has their unfinished hands stand, and the round carries on. Hands they still have in play are settled as normal if they are still in the room.
+- **The dealer.** Once every hand is done, the dealer turns the hole card and draws to 16, standing on every 17, soft 17 included. If every hand has bust or has a blackjack, the dealer only turns the hole card.
+- **Payouts.**
+
+  | Result | Pays |
+  |---|---|
+  | Blackjack | 3 to 2 (rounded down to whole chips: a 25 bet gets 62 back) |
+  | Win | 1 to 1 |
+  | Push (same total as the dealer) | bet comes back |
+  | Lose or bust | bet is lost |
+  | Insurance, dealer has blackjack | 2 to 1 |
+
+- **Same rhythm as the other tables.** Betting window, deal, the players' turns, the dealer's hand, the results (5 seconds), then payout (3 seconds, when chips are credited), all on the server's clock. If nobody bets, a new betting window opens; if nobody is sitting at the table, it waits.
+- **At the table.** The camera sits behind your seat, turned toward it, with the whole arc of circles in view (your seat and its neighbours on a phone). Click your circle to bet; right-click, or hold on a phone, to take the last chip back. Cards slide out of the shoe and land face up in front of each circle; split hands sit side by side, each with its own chips, and insurance goes on the insurance line. Every hand shows its running total over its cards (soft hands as 7/17), and the dealer's total sits over the dealer's cards. A busted bet goes to the rack at once.
+- **Your move.** When it is your turn, your hand's circle pulses, the clock at the top counts down your 15 seconds, and a bar comes up with **Hit**, **Stand**, **Double** and **Split** (keys <kbd>H</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, <kbd>P</kbd>); Double and Split grey out when you can't. When the dealer shows an ace you get **Take it** / **No thanks** for insurance (<kbd>Y</kbd> / <kbd>N</kbd>). Other players' turns show their name on the clock and a glow on their tag.
+- **The call.** At the end of each round: the dealer's total (or bust, or blackjack), how your hand or hands did, and your net win or loss. The top left keeps the dealer's last rounds (green for a bust, red for a blackjack) with bust and blackjack counts.
+
 ### Everywhere
 
 - **Room rules the host can change:**
-  - betting window length (10–60 seconds; both tables)
+  - betting window length (10–60 seconds; every table)
   - starting chips (10,000 by default)
-  - min and max bet per spot
+  - min and max bet per spot (per hand at blackjack)
   - *La Partage* for roulette (even-money bets get half back when zero hits)
-- **Live room.** You see other players' chips appear in their colour. There's chat with quick reactions, a log of every round at both tables, and the players list shows who is at which table.
+- **Live room.** You see other players' chips appear in their colour. There's chat with quick reactions, a log of every round at every table, and the players list shows who is at which table.
 - **Phones and tablets.** In portrait the floor pans between tables with edge tabs, and each table frames the camera on your own seat. Drag, tap to bet, hold to take back. If the device struggles, the resolution steps down automatically to keep it smooth.
 - **Rejoin on refresh.** Your seat is kept by a token in localStorage, so reloading or reconnecting puts you back at your table with your chips.
-- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files: the roulette wheel's mechanism and ball, the countdown, cards sliding out of the shoe and flipping over, chip clacks and win chimes.
+- **Sound.** Everything is synthesized live with WebAudio, so there are no audio files: the roulette wheel's mechanism and ball, the countdown, cards sliding out of the shoe and flipping over, chip clacks, a nudge when it's your turn at blackjack, and win chimes.
 
 ## Run locally
 
 ```bash
 npm install
 npm start            # http://localhost:3000
-npm test             # engine unit tests (roulette and baccarat: payouts, drawing rules, seating, host powers)
+npm test             # engine unit tests (roulette, baccarat and blackjack: payouts, drawing rules, turns, seating, host powers)
 ```
 
 ## Deploy
@@ -67,21 +96,25 @@ All room state is kept in memory. Restarting or redeploying the server closes ev
 server/index.js          HTTP + Socket.IO wiring, rooms registry, rate limiting
 server/room.js           the room: players, chips, seating, host powers, roulette engine
 server/baccarat.js       baccarat engine: shoe, betting, coup steps, settlement
+server/blackjack.js      blackjack engine: shoe, betting, deal, insurance, turns, dealer, settlement
 server/errors.js         friendly game errors
 public/js/bets.js        roulette rules: wheel order, bet table, payouts (server and browser)
 public/js/baccarat-rules.js  baccarat rules: card values, tableau, payouts (server and browser)
+public/js/blackjack-rules.js blackjack rules: hand values, splits, dealer draws, payouts (server and browser)
 public/js/main.js        client app: joining, views, panels, roulette HUD
 public/js/floor.js       casino floor: table plates, seating, flights into a table
-public/js/lobby3d.js     the floor's 3D room, with live roulette and baccarat tables
+public/js/lobby3d.js     the floor's 3D room, with live roulette, baccarat and blackjack tables
 public/js/baccarat-ui.js baccarat HUD: clock, scoreboard, the call, chip dock
 public/js/baccarat3d.js  baccarat 3D table: cards, chip stacks, camera, input
-public/js/casino-kit.js  shared 3D builders: materials, cards, chips, rack, shoe, stools
-public/js/casino-textures.js  procedural textures for the floor and baccarat felt and cards
+public/js/blackjack-ui.js blackjack HUD: clock and turns, dealer's last rounds, the call, hand totals, Hit/Stand/Double/Split
+public/js/blackjack3d.js blackjack 3D table: dealing, splits, chip stacks, camera, input
+public/js/casino-kit.js  shared 3D builders and table geometry: materials, cards, chips, rack, shoe, stools
+public/js/casino-textures.js  procedural textures for the floor, the baccarat and blackjack felts, and cards
 public/js/table3d.js     roulette 3D scene: table, lights, camera director, input, chips, effects
 public/js/wheel3d.js     3D wheel + deterministic ball path
 public/js/chips3d.js     3D chip meshes and stacks
 public/js/layout.js      roulette betting layout geometry and hit-testing
 public/js/textures.js    roulette procedural textures (felt, wood, rotor, chips)
 public/js/sound.js       synthesized sound engine
-test/                    node:test suites for both engines
+test/                    node:test suites for each engine (test/blackjack.test.js for blackjack)
 ```

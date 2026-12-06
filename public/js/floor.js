@@ -13,7 +13,7 @@ const COARSE = matchMedia('(pointer: coarse)').matches;
 export const TABLES = {
   roulette: { name: 'Roulette', blurb: 'Call where the ball lands. A single number pays 35 to 1.', seats: 5, open: true },
   baccarat: { name: 'Baccarat', blurb: 'Back the Player, the Banker or a Tie. The hand closest to 9 wins.', seats: 7, open: true, limited: true },
-  blackjack: { name: 'Blackjack', blurb: 'Beat the dealer to 21 without going over.', soon: 'Opening soon' },
+  blackjack: { name: 'Blackjack', blurb: 'Beat the dealer to 21 without going over. Blackjack pays 3 to 2.', seats: 7, open: true, limited: true },
   slots: { name: 'Slots', blurb: 'A bank of machines for playing on your own.', soon: 'Coming soon' },
 };
 
@@ -174,6 +174,28 @@ export class Floor {
           }
         : null;
       this.lobby.setBaccarat(cards, [...agg.values()]);
+
+      const bj = state.blackjack;
+      const of = new Map();
+      for (const h of bj.hands) of.set(h.seat, (of.get(h.seat) ?? 0) + 1);
+      const hands = bj.hands.map((h) => ({ seat: h.seat, index: h.index, of: of.get(h.seat), cards: h.cards.map((x) => cardName(x.card)) }));
+      const dealer = bj.dealer ? bj.dealer.cards.map((x) => (x.card ? cardName(x.card) : 'back')) : [];
+      const stacks = [];
+      if (bj.phase === 'betting') {
+        const bjSeat = new Map(state.players.filter((p) => p.at === 'blackjack').map((p) => [p.id, p.seat]));
+        const sums = new Map();
+        for (const b of bj.bets) {
+          const seat = bjSeat.get(b.playerId);
+          if (seat !== undefined && seat !== null) sums.set(seat, (sums.get(seat) ?? 0) + b.amount);
+        }
+        for (const [seat, amount] of sums) stacks.push({ seat, index: 0, of: 1, amount });
+      } else {
+        for (const h of bj.hands) {
+          if (h.status !== 'bust' && h.returned !== 0) stacks.push({ seat: h.seat, index: h.index, of: of.get(h.seat), amount: Math.max(h.bet, h.returned ?? 0) });
+          if (h.insurance && (bj.phase === 'insurance' || bj.dealer?.blackjack)) stacks.push({ seat: h.seat, index: 0, of: 1, amount: h.insurance, insurance: true });
+        }
+      }
+      this.lobby.setBlackjack(hands, dealer, stacks);
     }
 
     // seat tags
@@ -205,7 +227,7 @@ export class Floor {
       this.seatEls.delete(id);
     }
     const others = state.players.filter((p) => p.id !== me && p.online).length;
-    $('#floorSub').textContent = `Roulette and baccarat are open · ${others ? `${others} ${others === 1 ? 'friend' : 'friends'} here` : 'invite friends with the room code'}`;
+    $('#floorSub').textContent = `Roulette, blackjack and baccarat are open · ${others ? `${others} ${others === 1 ? 'friend' : 'friends'} here` : 'invite friends with the room code'}`;
     this.tick();
   }
 
@@ -232,6 +254,25 @@ export class Floor {
       b = h.winner === 'tie' ? `Tie at ${h.player}` : `${h.winner === 'banker' ? 'Banker' : 'Player'} won ${Math.max(h.player, h.banker)}–${Math.min(h.player, h.banker)}`;
     }
     this.setStatus('baccarat', b, bac.history.slice(0, 8).map((x) => `<i class="bead w-${x.winner}">${x.winner[0].toUpperCase()}</i>`).join(''));
+    // blackjack
+    const bj = state.blackjack;
+    let j;
+    if (bj.phase === 'betting') j = bj.paused ? 'Waiting for players' : `Bets open · ${secs(bj.phaseEndsAt)}s`;
+    else if (bj.phase === 'dealing') j = 'Cards out';
+    else if (bj.phase === 'insurance') j = 'Insurance offered';
+    else if (bj.phase === 'playing') {
+      const p = bj.turn && state.players.find((x) => x.id === bj.turn.playerId);
+      j = p ? `${p.name} to play` : 'Hands in play';
+    } else if (bj.phase === 'dealer') j = 'Dealer plays';
+    else if (bj.lastRound) {
+      const d = bj.lastRound.dealer;
+      j = d.blackjack ? 'Dealer blackjack' : d.bust ? `Dealer bust with ${d.total}` : `Dealer stood on ${d.total}`;
+    }
+    const marks = bj.history
+      .slice(0, 6)
+      .map((x) => `<i class="dmark d-${x.blackjack ? 'bj' : x.bust ? 'bust' : 'stand'}">${x.blackjack ? 'BJ' : x.dealer}</i>`)
+      .join('');
+    this.setStatus('blackjack', j, marks);
   }
 
   setStatus(id, text, trail) {

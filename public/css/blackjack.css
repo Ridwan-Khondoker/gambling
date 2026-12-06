@@ -1,0 +1,150 @@
+/* ------------------------------------------------------------------ blackjack: the dealer's last rounds */
+.dealer-road { display: flex; gap: 4px; min-height: 30px; align-items: center; overflow: hidden; }
+.dmark {
+  flex: none; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 7px; display: grid; place-items: center;
+  font: 700 13px/1 var(--serif); font-style: normal; color: #fff; font-variant-numeric: lining-nums;
+  border: 1px solid rgba(255,255,255,.2); box-shadow: inset 0 -2px 4px rgba(0,0,0,.35);
+}
+.dmark.d-stand { background: radial-gradient(circle at 35% 30%, #3a3b40, #0b0b0c); }
+.dmark.d-bust { background: radial-gradient(circle at 35% 30%, #22b56a, #0a5430); }
+.dmark.d-bj { background: radial-gradient(circle at 35% 30%, #e0434b, #8f161d); font: 800 10px/1 var(--sans); }
+.dmark.last { border-color: var(--gold-2); box-shadow: 0 0 0 2px rgba(216,180,90,.35), inset 0 -2px 4px rgba(0,0,0,.35); }
+.dmark.fresh { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+.bj-area .hud-history .stats { max-width: 280px; }
+.table-area.compact .dealer-road { min-height: 22px; gap: 3px; }
+.table-area.compact .dmark { min-width: 20px; height: 20px; font-size: 10.5px; border-radius: 5px; }
+.table-area.compact .dmark.d-bj { font-size: 8.5px; }
+.table-area.compact .hud-history:has(.dealer-road:empty) { display: none; }
+
+/* the clock when it's your move */
+.hud-center.mine .cd-label { color: #fff3c4; text-shadow: 0 0 16px rgba(243,221,155,.7); }
+
+/* the call at the end of a round */
+.announce.bj.d-stand .ann-badge i { background: linear-gradient(135deg, #5a5b61, #1b1c1f 50%, #050506); }
+.announce.bj.d-bust .ann-badge i { background: linear-gradient(135deg, #3fdc8e, #12804a 50%, #07422a); }
+.announce.bj.d-bj .ann-badge i { background: linear-gradient(135deg, #f0646b, #b3232b 50%, #6d0f14); }
+.announce.bj.d-bj .ann-badge span { font-family: var(--sans); font-size: 26px; letter-spacing: .02em; }
+.announce.bj.d-bust .ann-title { color: #84e8b4; }
+.announce.bj.d-bj .ann-title { color: #ffa3a8; }
+.announce.bj { width: max-content; }
+.table-area:is(.narrow, .compact) .announce.bj { width: auto; }
+.announce.bj .ann-meta { white-space: normal; max-width: 320px; line-height: 1.45; }
+.table-area.compact .announce.bj .ann-title { font-size: 20px; line-height: 1.02; white-space: normal; text-overflow: clip; }
+.table-area.compact .announce.bj .ann-you { white-space: normal; }
+.table-area.compact .announce.bj.d-bj .ann-badge span { font-size: 19px; }
+
+/* ------------------------------------------------------------------ blackjack: over the table */
+.bj-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.bj-overlay .seat-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.seat-tag.turn b {
+  box-shadow: 0 0 0 2px rgba(12,10,8,.85), 0 0 0 4px #fff3c4, 0 0 22px rgba(255,220,140,.9), 0 6px 14px rgba(0,0,0,.7);
+  animation: tagTurn 1.2s ease-in-out infinite;
+}
+@keyframes tagTurn { 50% { transform: translate(-50%, -50%) scale(1.12); } }
+#bjFloats .float { z-index: 3; }
+
+/* each hand's total, just beyond its top card */
+.bj-total { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.bj-total > div {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 3px; border-radius: 999px; white-space: nowrap;
+  background: rgba(10,8,7,.84); border: 1px solid rgba(243,221,155,.4); color: var(--gold-2);
+  box-shadow: 0 8px 20px -6px rgba(0,0,0,.9);
+  transition: background .3s, color .3s, box-shadow .3s, border-color .3s;
+}
+.bj-total span { font-size: 9.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.bj-total span:empty { display: none; }
+.bj-total.dealer.labelled > div { padding-left: 10px; }
+/* a player's hand: the word (Blackjack, Bust, Win...) sits in a tag over the total, so split hands side by side stay clear */
+.bj-total:not(.dealer) span {
+  position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 3px 7px 2px; border-radius: 999px;
+  font-size: 8.5px; letter-spacing: .14em; background: rgba(10,8,7,.88); border: 1px solid currentColor; line-height: 1;
+}
+.bj-total.r-win:not(.dealer) span, .bj-total.r-blackjack:not(.dealer) span { background: #2a1a04; color: #fff3c4; border-color: #d8b45a; }
+.bj-total b {
+  min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+  font-family: var(--serif); font-weight: 800; font-size: 15px; line-height: 1; color: #fff;
+  font-variant-numeric: lining-nums tabular-nums; background: rgba(255,255,255,.1);
+}
+.bj-total.mine > div { height: 30px; }
+.bj-total.mine b { height: 24px; min-width: 26px; font-size: 18px; }
+.bj-total.dealer > div { height: 32px; border-color: rgba(243,221,155,.6); }
+.bj-total.dealer b { height: 26px; min-width: 28px; font-size: 19px; }
+.bj-total.turn > div {
+  border-color: #fff3c4; color: #fff3c4;
+  box-shadow: 0 0 0 2px rgba(243,221,155,.35), 0 0 22px rgba(243,221,155,.55), 0 8px 20px -6px rgba(0,0,0,.9);
+}
+.bj-total.r-bust > div, .bj-total.r-lose > div, .bj-total.r-dealer-bj > div { color: #ff9aa0; border-color: rgba(255,110,118,.6); }
+.bj-total.r-bust b, .bj-total.r-lose b { color: #ffc6c9; }
+.bj-total.r-win > div, .bj-total.r-blackjack > div {
+  background: linear-gradient(180deg, #fff3c4, #d8b45a); color: #2a1a04; border-color: #fff3c4;
+  box-shadow: 0 0 24px rgba(243,221,155,.7), 0 8px 20px -6px rgba(0,0,0,.9);
+}
+.bj-total.r-win b, .bj-total.r-blackjack b { color: #2a1a04; background: rgba(42,26,4,.12); }
+.bj-total.pop b { animation: totalPop .45s cubic-bezier(.2,1.6,.4,1); }
+.table-area.compact .bj-total > div { height: 22px; gap: 4px; }
+.table-area.compact .bj-total.dealer.labelled > div { padding-left: 7px; }
+.table-area.compact .bj-total:not(.dealer) span { font-size: 7.5px; padding: 2px 5px 1px; }
+.table-area.compact .bj-total span { font-size: 8px; letter-spacing: .1em; }
+.table-area.compact .bj-total b { height: 17px; min-width: 18px; font-size: 13px; padding: 0 4px; }
+.table-area.compact .bj-total.mine > div, .table-area.compact .bj-total.dealer > div { height: 26px; }
+.table-area.compact .bj-total.mine b, .table-area.compact .bj-total.dealer b { height: 21px; min-width: 22px; font-size: 15.5px; }
+
+/* ------------------------------------------------------------------ blackjack: your move */
+.bj-bar {
+  position: absolute; left: 50%; bottom: 0; z-index: 2; width: max-content; max-width: calc(100% - 24px);
+  display: grid; grid-template-columns: auto auto; align-items: center; gap: 8px 22px;
+  padding: 12px 14px 12px 22px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(24,20,16,.93), rgba(9,8,7,.96)); border: 1px solid var(--gold);
+  box-shadow: 0 24px 60px -20px rgba(0,0,0,.95), 0 0 40px -10px rgba(243,221,155,.35), inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter: blur(6px);
+  transform: translate(-50%, calc(100% + 40px)); opacity: 0; pointer-events: none;
+  transition: transform .4s cubic-bezier(.55,0,.75,.2), opacity .3s ease;
+}
+.bj-bar.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; transition: transform .5s cubic-bezier(.2,1.2,.35,1), opacity .25s ease; }
+.bj-bar-copy { display: grid; gap: 2px; min-width: 0; }
+.bj-bar-copy b { font-family: var(--serif); font-weight: 800; font-size: 20px; line-height: 1.15; color: #fff3c4; white-space: nowrap; }
+.bj-bar-copy span { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.bj-bar-copy span b { font-family: var(--sans); font-size: inherit; color: #fff; }
+.bj-insure .bj-bar-copy span { max-width: 330px; }
+.bj-moves { display: flex; gap: 8px; }
+.bj-move { min-width: 100px; padding: 11px 18px; font-size: 15px; font-weight: 700; }
+.bj-move[hidden] { display: none; }
+.bj-move kbd {
+  font: 700 10px/1 var(--sans); padding: 3px 5px; border-radius: 5px; color: inherit; opacity: .7;
+  background: rgba(0,0,0,.22); border: 1px solid currentColor;
+}
+.bj-move.hit, .bj-insure .bj-move:first-child {
+  color: #241703; border-color: #f6e2a4;
+  background: linear-gradient(180deg, #f7e3a3 0%, #d8b45a 48%, #b48a34 100%);
+  box-shadow: 0 6px 20px -8px rgba(216,180,90,.7), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.bj-move.hit:hover:not(:disabled), .bj-insure .bj-move:first-child:hover:not(:disabled) { background: linear-gradient(180deg, #fff0bd 0%, #e2c06a 48%, #c0953d 100%); }
+.bj-move.stand {
+  color: #fff; border-color: #ff8a8f;
+  background: linear-gradient(180deg, #e54a52 0%, #b3232b 55%, #861319 100%);
+  box-shadow: 0 6px 20px -8px rgba(227,67,75,.8), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.bj-move.stand:hover:not(:disabled) { background: linear-gradient(180deg, #f2616a 0%, #c42d35 55%, #93161d 100%); }
+.bj-insure .bj-move.stand { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.06); box-shadow: none; }
+.bj-move.double, .bj-move.split { color: var(--gold-2); background: rgba(216,180,90,.1); }
+@media (pointer: coarse) { .bj-move kbd { display: none; } }
+
+.table-area.narrow .bj-bar { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: 12px 14px; }
+.table-area.narrow .bj-bar-copy { justify-items: center; }
+.table-area.compact .bj-bar {
+  left: 0; right: 0; width: 100%; max-width: none; border-radius: 18px 18px 0 0; border-bottom: none;
+  grid-template-columns: minmax(0, 1fr); justify-items: stretch; text-align: left; gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  transform: translateY(calc(100% + 40px));
+}
+.table-area.compact .bj-bar.show { transform: none; }
+.table-area.compact .bj-bar-copy { justify-items: start; }
+.table-area.compact .bj-bar-copy b { font-size: 17px; }
+.table-area.compact .bj-bar-copy span { font-size: 12px; }
+.table-area.compact .bj-moves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.table-area.compact .bj-move { min-width: 0; padding: 12px 6px; font-size: 14.5px; }
+@media (min-width: 600px) and (max-height: 500px) {
+  .table-area.compact .bj-bar { grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
+  .table-area.compact .bj-move { padding: 9px 6px; }
+}

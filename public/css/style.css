@@ -428,7 +428,8 @@ body.on-wheel .table-area::after { opacity: 1; }
 .crown { color: var(--gold); font-size: 13px; }
 .tag { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: rgba(95,211,154,.15); color: var(--ok); font-weight: 700; letter-spacing: .05em; }
 .tag.you { background: rgba(216,180,90,.15); color: var(--gold-2); }
-.psub { font-size: 12px; color: var(--muted); display: flex; gap: 8px; }
+.psub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 8px; }
+.psub > * { white-space: nowrap; }
 .psub .up { color: var(--ok); }
 .psub .downv { color: #ff9aa0; }
 .pchips { font-variant-numeric: lining-nums tabular-nums; text-align: right; font-family: var(--serif); font-weight: 700; color: var(--gold-2); font-variant-numeric: tabular-nums; }

@@ -67,7 +67,7 @@ function label(g, str, x, y, font, color, spacing = 0) {
 /**
  * The blackjack layout. The table is an arc of radius `R` round the dealer's spot (local 0, 0), cut
  * by the dealer's straight edge at z = -d. `box` = felt bounds in metres; `seats` = angles of the
- * betting circles (radians, 0 = +x, π/2 = toward the players).
+ * betting circles in seat order, first base first (radians, 0 = +x, π/2 = toward the players).
  */
 export function blackjackFelt(c, { R, box, seats }) {
   const g = c.getContext('2d');
@@ -120,7 +120,7 @@ export function blackjackFelt(c, { R, box, seats }) {
     g.save();
     g.translate(nx, ny);
     g.rotate(th - Math.PI / 2);
-    label(g, String(seats.length - i), 0, 0, `600 ${m(0.026)}px ${SANS}`, GOLD_SOFT);
+    label(g, String(i + 1), 0, 0, `600 ${m(0.026)}px ${SANS}`, GOLD_SOFT);
     g.restore();
   });
 }

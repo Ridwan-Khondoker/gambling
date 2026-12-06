@@ -467,6 +467,16 @@ export const sound = {
     burst(b, t + 0.165, 0.014, { type: 'bandpass', freq: 3200, q: 1.5, gain: 0.05 });
   },
 
+  /** It's your turn at blackjack: two soft rising notes, like a nudge. */
+  turn() {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    const b = bus(0, 0.3);
+    osc(b, t, 784, 0.35, { type: 'triangle', gain: 0.09 });
+    osc(b, t + 0.11, 1175, 0.5, { type: 'triangle', gain: 0.08 });
+    osc(b, t + 0.11, 2350, 0.3, { gain: 0.02 });
+  },
+
   /** Chat / request notification. */
   ping() {
     if (!live()) return;

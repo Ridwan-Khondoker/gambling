@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0d0c" />
   <title>The Back Room · Casino</title>
-  <meta name="description" content="A private casino for friends: multiplayer roulette and baccarat. Play chips only — no real money." />
+  <meta name="description" content="A private casino for friends: multiplayer roulette, blackjack and baccarat. Play chips only — no real money." />
   <meta property="og:title" content="The Back Room" />
-  <meta property="og:description" content="Pull up a chair. A private casino for you and your friends: roulette and baccarat." />
+  <meta property="og:description" content="Pull up a chair. A private casino for you and your friends: roulette, blackjack and baccarat." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/lobby.css" />
   <link rel="stylesheet" href="/css/baccarat.css" />
+  <link rel="stylesheet" href="/css/blackjack.css" />
   <script type="importmap">
     { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }
   </script>
@@ -44,7 +45,7 @@
         </div>
         <p class="eyebrow">Members only</p>
         <h1>The Back Room</h1>
-        <p class="tagline">A private casino for you and your crew. Roulette and baccarat tonight.</p>
+        <p class="tagline">A private casino for you and your crew. Roulette, blackjack and baccarat tonight.</p>
       </div>
 
       <form id="landingForm" class="landing-form" autocomplete="off">
@@ -189,6 +190,63 @@
               <button id="bacClear" class="btn btn-ghost btn-sm">Clear</button>
               <button id="bacRebet" class="btn btn-ghost btn-sm" title="Repeat last coup (R)">Rebet</button>
               <button id="bacDouble" class="btn btn-ghost btn-sm" title="Double (D)">×2</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-area bj-area" id="bjStage">
+        <div class="hud" id="bjHud">
+          <div class="hud-history">
+            <div class="mini-title">Dealer's last rounds</div>
+            <div id="bjRoad" class="dealer-road"></div>
+            <div id="bjStats" class="stats"></div>
+          </div>
+          <div class="hud-center" id="bjPhase" aria-live="polite">
+            <div class="countdown">
+              <span id="bjPhaseText" class="cd-label">Place your bets</span>
+              <b id="bjClock" class="cd-num">25</b>
+              <span class="cd-bar"><i id="bjClockFill"></i></span>
+              <small id="bjPhaseSub" class="cd-sub">Round 1</small>
+            </div>
+            <div id="bjAnnounce" class="announce bj" aria-live="assertive"></div>
+          </div>
+          <div class="hud-total">
+            <div class="tb-row"><span>Total bet</span><b id="bjOnTable">0</b></div>
+            <div class="tb-row tb-sub"><span>Balance</span><b id="bjBalance">0</b></div>
+          </div>
+          <div id="bjBand" class="band" aria-hidden="true"><span>No more bets</span></div>
+        </div>
+        <div class="bj-overlay" aria-hidden="true">
+          <div id="bjTotals"></div>
+          <div id="bjTags"></div>
+          <div id="bjFloats"></div>
+        </div>
+        <div class="controls">
+          <div class="dock">
+            <div id="bjHint" class="hover-info"></div>
+            <div id="bjTray" class="chip-tray" role="radiogroup" aria-label="Chip value"></div>
+            <div class="actions">
+              <button id="bjUndo" class="btn btn-ghost btn-sm" title="Undo (Z)">Undo</button>
+              <button id="bjClear" class="btn btn-ghost btn-sm">Clear</button>
+              <button id="bjRebet" class="btn btn-ghost btn-sm" title="Repeat last round's bet (R)">Rebet</button>
+              <button id="bjX2" class="btn btn-ghost btn-sm" title="Double your bet (D)">×2</button>
+            </div>
+          </div>
+          <div id="bjPlay" class="bj-bar bj-play" role="group" aria-label="Your move">
+            <div class="bj-bar-copy"><b id="bjPlayTitle">Your hand</b><span id="bjPlaySub"></span></div>
+            <div class="bj-moves">
+              <button id="bj-hit" class="btn bj-move hit" title="Hit (H) · take a card"><kbd>H</kbd>Hit</button>
+              <button id="bj-stand" class="btn bj-move stand" title="Stand (S) · keep what you have"><kbd>S</kbd>Stand</button>
+              <button id="bj-double" class="btn bj-move double"><kbd>D</kbd>Double</button>
+              <button id="bj-split" class="btn bj-move split"><kbd>P</kbd>Split</button>
+            </div>
+          </div>
+          <div id="bjInsure" class="bj-bar bj-insure" role="group" aria-label="Insurance">
+            <div class="bj-bar-copy"><b>Insurance?</b><span id="bjInsureText"></span></div>
+            <div class="bj-moves">
+              <button id="bjInsYes" class="btn bj-move" title="Take insurance (Y)"><kbd>Y</kbd>Take it</button>
+              <button id="bjInsNo" class="btn bj-move stand" title="No insurance (N)"><kbd>N</kbd>No thanks</button>
             </div>
           </div>
         </div>
@@ -366,6 +424,26 @@
         </tbody>
       </table>
       <p class="muted small">On a tie, Player and Banker bets come back to you.</p>
+      </section>
+      <section class="rules-part" data-rules="blackjack">
+      <h3>Blackjack <small>Six decks · dealer stands on all 17s</small></h3>
+      <ol class="howto">
+        <li>Put chips in your betting circle while the clock runs. Click the circle to add the chip you picked; right-click (or hold on a phone) takes the last one back.</li>
+        <li>Everyone gets two cards face up. The dealer gets one face up and one face down. Cards count their pips, tens and faces count 10, and an ace counts 11 or 1, whichever is better. A hand with an ace counted as 11 is <b>soft</b> (shown as 7/17).</li>
+        <li>On your turn, beat the dealer's hand without going over 21. <b>Hit</b> takes a card, <b>Stand</b> keeps what you have, <b>Double</b> doubles your bet for exactly one more card, and <b>Split</b> turns a pair into two hands with a bet each (up to four hands; split aces get one card each). You have 15 seconds per move; when the time runs out, you stand.</li>
+        <li>When the dealer shows an ace you can take <b>insurance</b> for half your bet. The dealer checks under an ace or a ten for blackjack; if it is there, the round ends at once.</li>
+        <li>Then the dealer turns the hole card and draws to 16, standing on every 17 (soft 17 too). Over 21 is a bust, and a bust always loses, even if the dealer busts too.</li>
+      </ol>
+      <table class="payouts">
+        <thead><tr><th>Hand</th><th>When</th><th>Pays</th></tr></thead>
+        <tbody>
+          <tr><td>Blackjack</td><td>An ace and a ten-value card as your first two cards</td><td>3 : 2 <small>(rounded down)</small></td></tr>
+          <tr><td>Win</td><td>Closer to 21 than the dealer, or the dealer busts</td><td>1 : 1</td></tr>
+          <tr><td>Push</td><td>Same total as the dealer</td><td>bet comes back</td></tr>
+          <tr><td>Insurance</td><td>The dealer has blackjack</td><td>2 : 1</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">21 after a split counts as 21, not blackjack. At the table: <kbd>H</kbd> hit, <kbd>S</kbd> stand, <kbd>D</kbd> double, <kbd>P</kbd> split, <kbd>Y</kbd> / <kbd>N</kbd> insurance.</p>
       </section>
       <p class="muted small">Keyboard: <kbd>1</kbd>–<kbd>8</kbd> pick a chip, <kbd>Z</kbd> undo, <kbd>R</kbd> rebet, <kbd>D</kbd> double. Out of chips? Ask the host — they run the bank.</p>
     </div>

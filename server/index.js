@@ -192,6 +192,13 @@ io.on('connection', (socket) => {
   on('bac:clear', (_, room, me) => room.baccarat.clearBets(me));
   on('bac:rebet', (_, room, me) => room.baccarat.rebet(me));
   on('bac:double', (_, room, me) => room.baccarat.doubleBets(me));
+  on('bj:place', ({ amount }, room, me) => room.blackjack.placeBet(me, amount));
+  on('bj:undo', (_, room, me) => room.blackjack.undoBet(me));
+  on('bj:clear', (_, room, me) => room.blackjack.clearBets(me));
+  on('bj:rebet', (_, room, me) => room.blackjack.rebet(me));
+  on('bj:x2', (_, room, me) => room.blackjack.doubleBet(me));
+  on('bj:action', ({ action }, room, me) => room.blackjack.act(me, String(action ?? '')));
+  on('bj:insurance', ({ take }, room, me) => room.blackjack.takeInsurance(me, take === true));
   on('chips:request', ({ amount }, room, me) => room.requestChips(me, amount));
   on('chat:send', ({ text }, room, me) => room.sendChat(me, text));
 

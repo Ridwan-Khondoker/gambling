@@ -46,6 +46,44 @@ export function bacCardSpot(side, i, scale = 1) {
   return { x: c + out * (2 * half + 0.006 + (CARD_H / 2) * scale), z: -0.33, yaw: Math.PI / 2 };
 }
 
+// Blackjack: an arc of radius R round the dealer's spot (0, 0), cut by the dealer's straight edge at
+// z = -D. Seven betting circles on radius CIRCLE, seat 0 (first base, on the dealer's left) at +x.
+export const BJ = { R: 1.0, D: 0.16, CIRCLE: 0.76, INS: 0.5425 };
+export const BJ_BOX = { x0: -BJ.R, x1: BJ.R, z0: -BJ.D, z1: BJ.R };
+/** Seat `s` seen from the dealer: its angle, the way out to the player (u), the player's right (r), and the turn that faces them. */
+export function bjSeat(s) {
+  const th = Math.PI / 2 - 1.1 + (s * 2.2) / 6;
+  const ux = Math.cos(th);
+  const uz = Math.sin(th);
+  return { th, ux, uz, rx: uz, rz: -ux, yaw: Math.atan2(ux, uz) };
+}
+export const BJ_SEAT_ANGLES = Array.from({ length: 7 }, (_, s) => bjSeat(s).th);
+/** How far hand k of n (after splits) sits to its player's right of the middle of the seat. */
+export const bjHandOffset = (k, n) => (k - (n - 1) / 2) * (n > 3 ? 0.085 : n > 2 ? 0.1 : 0.12);
+/** Card j of hand k (of n) in a seat: dealt just inside the betting circle, each card up and to the right of the last. */
+export function bjCardSpot(seat, k, n, j, scale = 1) {
+  const a = bjSeat(seat);
+  const d = 0.6 - j * 0.024 * scale;
+  const side = bjHandOffset(k, n) + j * 0.018 * scale;
+  return { x: a.ux * d + a.rx * side, z: a.uz * d + a.rz * side, yaw: a.yaw };
+}
+/** The chips of hand k (of n): in the betting circle, side by side once a hand is split. */
+export function bjChipSpot(seat, k = 0, n = 1) {
+  const a = bjSeat(seat);
+  const side = n > 1 ? (k - (n - 1) / 2) * 0.09 : 0;
+  return { x: a.ux * BJ.CIRCLE + a.rx * side, z: a.uz * BJ.CIRCLE + a.rz * side };
+}
+/** Insurance chips: on the insurance line in front of the seat. */
+export function bjInsuranceSpot(seat) {
+  const a = bjSeat(seat);
+  return { x: a.ux * BJ.INS + a.rx * 0.05, z: a.uz * BJ.INS + a.rz * 0.05 };
+}
+/** The dealer's cards: a row in front of the rack, centred on however many there are. */
+export const BJ_DEALER_Z = 0.13;
+export function bjDealerSpot(j, n, scale = 1) {
+  return { x: (j - (Math.max(2, n) - 1) / 2) * 0.068 * scale, z: BJ_DEALER_Z, yaw: 0 };
+}
+
 // ------------------------------------------------------------------ outlines (lists of [x, z])
 
 export function rrPoints(b, off = 0, seg = 10) {
@@ -65,6 +103,35 @@ export function rrPoints(b, off = 0, seg = 10) {
   corner(x0 + r, z1 - r, Math.PI / 2);
   corner(x0 + r, z0 + r, Math.PI);
   corner(x1 - r, z0 + r, Math.PI * 1.5);
+  return pts;
+}
+
+/** The blackjack table's outline, grown by `off`; the dealer's straight edge closes it. */
+export function bjPoints(off = 0, seg = 72) {
+  const R = BJ.R + off;
+  const d = BJ.D + off;
+  const t0 = Math.asin(d / R);
+  const pts = [];
+  for (let i = 0; i <= seg; i++) {
+    const th = -t0 + (i / seg) * (Math.PI + 2 * t0);
+    pts.push([R * Math.cos(th), R * Math.sin(th)]);
+  }
+  return pts;
+}
+
+/** A band along the blackjack arc between radii r1 and r2, ending at the dealer's edge z = -cut. */
+export function bjBand(r1, r2, cut = BJ.D, seg = 72) {
+  const pts = [];
+  const t2 = Math.asin(cut / r2);
+  const t1 = Math.asin(cut / r1);
+  for (let i = 0; i <= seg; i++) {
+    const th = -t2 + (i / seg) * (Math.PI + 2 * t2);
+    pts.push([r2 * Math.cos(th), r2 * Math.sin(th)]);
+  }
+  for (let i = seg; i >= 0; i--) {
+    const th = -t1 + (i / seg) * (Math.PI + 2 * t1);
+    pts.push([r1 * Math.cos(th), r1 * Math.sin(th)]);
+  }
   return pts;
 }
 

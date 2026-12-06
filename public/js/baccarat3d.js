@@ -512,6 +512,11 @@ export class Baccarat3D {
     const anim = animate && !!prev && !this.reduced.matches;
     const settled = v.phase === 'results' || v.phase === 'payout';
 
+    // Coming (back) to the table: whatever was left from an earlier visit goes, and the coup is laid out as it stands.
+    if (!prev) {
+      this.clearCards(false);
+      this.collectStacks(false);
+    }
     // A new coup: the cards go to the discard holder and the players take their chips back.
     if (v.phase === 'betting' && prev && (prev.round !== v.round || prev.phase !== 'betting')) {
       this.clearCards(anim);

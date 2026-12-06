@@ -4,6 +4,7 @@ import { Table3D, LAND_FRAC, renderChipImages } from './table3d.js';
 import { sound } from './sound.js';
 import { Floor, TABLES } from './floor.js';
 import { BaccaratView } from './baccarat-ui.js';
+import { BlackjackView } from './blackjack-ui.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -52,7 +53,7 @@ const app = {
   lastTickSecond: null,
   revealedRound: null,
   currentSpin: null,
-  view: 'floor', // 'floor' | 'roulette' | 'baccarat'
+  view: 'floor', // 'floor' | 'roulette' | 'baccarat' | 'blackjack'
   choosing: false, // on the way to or from a table
 };
 
@@ -91,6 +92,7 @@ const el = {
   chatBadge: $('#chatBadge'),
   wallet: $('#wallet'),
   bacTray: $('#bacTray'),
+  bjTray: $('#bjTray'),
 };
 
 const COARSE = matchMedia('(pointer: coarse)').matches;
@@ -131,7 +133,7 @@ Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 2500))]).t
   const faces = renderChipImages(128);
   if (!faces.size) return;
   chipFaces = faces;
-  for (const tray of [el.chipTray, el.bacTray]) for (const btn of tray.children) btn.innerHTML = chipFace(Number(btn.dataset.value), 54);
+  for (const tray of [el.chipTray, el.bacTray, el.bjTray]) for (const btn of tray.children) btn.innerHTML = chipFace(Number(btn.dataset.value), 54);
 });
 
 // ------------------------------------------------------------------ networking
@@ -299,7 +301,7 @@ function enterRoom(res) {
   // Back where you were sitting (after a reload, say), or on the floor.
   if (first) {
     const at = meP()?.at;
-    setView(at === 'roulette' || at === 'baccarat' ? at : 'floor');
+    setView(at === 'roulette' || at === 'baccarat' || at === 'blackjack' ? at : 'floor');
   }
   requestAnimationFrame(() => table.resize());
 }
@@ -320,6 +322,7 @@ function backToLanding(message) {
   document.body.dataset.view = 'floor';
   floor?.hide();
   bacView?.hide();
+  bjView?.hide();
   el.game.classList.add('hidden');
   el.landing.classList.remove('hidden');
   el.landingError.textContent = message ?? '';
@@ -399,6 +402,7 @@ function applyState(state) {
   updatePhase();
   floor?.update(state);
   bacView?.update(state, prev);
+  bjView?.update(state, prev);
   if (app.dialogPlayer) fillPlayerDialog();
 }
 
@@ -424,10 +428,10 @@ function setMoney(node, value, before, animate = true) {
   node.classList.add(value > before ? 'bump' : 'down');
 }
 
-/** The chip trays (one in each table's dock): the same chip is picked in both. */
+/** The chip trays (one in each table's dock): the same chip is picked in all of them. */
 function renderTray() {
   const chips = meP().chips;
-  for (const tray of [el.chipTray, el.bacTray]) {
+  for (const tray of [el.chipTray, el.bacTray, el.bjTray]) {
     if (!tray.childElementCount) {
       tray.innerHTML = DENOMS.map(
         (d, i) => `<button class="tray-chip" role="radio" style="--i:${i}" data-value="${d.value}" title="${formatChips(d.value)} (${i + 1})">${chipFace(d.value, 54)}</button>`,
@@ -482,7 +486,7 @@ function renderPlayers() {
       const net = p.stats.net;
       const netHtml = p.stats.spins ? `<span class="${net >= 0 ? 'up' : 'downv'}">${net >= 0 ? '+' : ''}${shortChips(net)}</span>` : '<span>new</span>';
       const where = p.at ? `At ${TABLES[p.at]?.name.toLowerCase() ?? p.at}` : 'On the floor';
-      const riding = p.onTable + p.onBac;
+      const riding = p.onTable + p.onBac + (p.onBj ?? 0);
       return `<li class="player ${isMe ? 'me' : ''} ${p.online ? 'online' : 'offline'} ${host ? 'clickable' : ''}" data-id="${p.id}" data-at="${p.at ?? ''}" ${host ? 'tabindex="0" title="Manage chips"' : ''}>
         <div class="avatar" style="background:${p.color}">${esc(p.name[0].toUpperCase())}</div>
         <div>
@@ -632,6 +636,7 @@ setInterval(() => {
   updatePhase();
   floor?.tick();
   bacView?.tick();
+  bjView?.tick();
 }, 200);
 
 // ------------------------------------------------------------------ camera
@@ -915,8 +920,11 @@ $('#rulesBtn').addEventListener('click', () => $('#rulesDialog').showModal());
 
 $('#leaveBtn').addEventListener('click', async () => {
   const me = meP();
-  const riding = (me?.onTable && app.state.phase !== 'betting') || (me?.onBac && app.state.baccarat.phase !== 'betting');
-  const warn = riding ? ' Chips riding on a spin or a coup will be lost.' : '';
+  const riding =
+    (me?.onTable && app.state.phase !== 'betting') ||
+    (me?.onBac && app.state.baccarat.phase !== 'betting') ||
+    (me?.onBj && app.state.blackjack.phase !== 'betting');
+  const warn = riding ? ' Chips riding on a spin, a coup or a hand will be lost.' : '';
   if (!confirm(`Leave the room? Your chips stay with the room only while you're in it.${warn}`)) return;
   await call('room:leave');
   backToLanding('');
@@ -1178,17 +1186,25 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (/^[1-8]$/.test(k)) selectChip(DENOMS[Number(k) - 1].value);
   if (app.view === 'floor') return;
-  const bac = app.view === 'baccarat';
-  if (k === 'z') $(bac ? '#bacUndo' : '#undoBtn').click();
-  else if (k === 'r') $(bac ? '#bacRebet' : '#rebetBtn').click();
-  else if (k === 'd') $(bac ? '#bacDouble' : '#doubleBtn').click();
+  if (app.view === 'blackjack' && bjView?.key(k)) return;
+  const ids = {
+    roulette: ['#undoBtn', '#rebetBtn', '#doubleBtn'],
+    baccarat: ['#bacUndo', '#bacRebet', '#bacDouble'],
+    blackjack: ['#bjUndo', '#bjRebet', '#bjX2'],
+  }[app.view];
+  if (!ids) return;
+  if (k === 'z') $(ids[0]).click();
+  else if (k === 'r') $(ids[1]).click();
+  else if (k === 'd') $(ids[2]).click();
 });
 
 // ------------------------------------------------------------------ the casino floor and the tables
 const floorStage = $('#floorStage');
 const bacStage = $('#bacStage');
+const bjStage = $('#bjStage');
 let floor = null;
 let bacView = null;
+let bjView = null;
 
 function ensureFloor() {
   floor ??= new Floor({
@@ -1219,6 +1235,23 @@ function ensureBaccarat() {
   return bacView;
 }
 
+function ensureBlackjack() {
+  bjView ??= new BlackjackView({
+    stage: bjStage,
+    call,
+    toast,
+    sound,
+    me: () => app.me,
+    players: () => app.players,
+    state: () => app.state,
+    clockOffset: () => app.clockOffset,
+    panelInset,
+    affordable,
+    outOfChips,
+  });
+  return bjView;
+}
+
 /** Show the floor or a table. `from` = the table you're leaving, so the floor camera pulls back from it. */
 function setView(view, { from = null } = {}) {
   const before = document.body.dataset.view;
@@ -1233,13 +1266,15 @@ function setView(view, { from = null } = {}) {
   }
   if (view === 'baccarat') ensureBaccarat().show();
   else bacView?.hide();
+  if (view === 'blackjack') ensureBlackjack().show();
+  else bjView?.hide();
   if (view === 'roulette') {
     requestAnimationFrame(() => {
       table.resize();
       fitStage();
     });
   }
-  const el2 = { floor: floorStage, roulette: stage, baccarat: bacStage }[view];
+  const el2 = { floor: floorStage, roulette: stage, baccarat: bacStage, blackjack: bjStage }[view];
   if (before && before !== view && view !== 'floor') {
     el2.classList.remove('enter');
     void el2.offsetWidth;
@@ -1273,14 +1308,20 @@ async function backToFloor() {
   if (from === 'floor' || app.choosing) return;
   const me = meP();
   const s = app.state;
-  const open = from === 'roulette' ? me.onTable && s.phase === 'betting' : me.onBac && s.baccarat.phase === 'betting';
-  const riding = from === 'roulette' ? me.onTable && s.phase !== 'betting' : me.onBac && s.baccarat.phase !== 'betting';
+  const [stake, phase] = {
+    roulette: [me.onTable, s.phase],
+    baccarat: [me.onBac, s.baccarat.phase],
+    blackjack: [me.onBj, s.blackjack.phase],
+  }[from];
+  const open = stake && phase === 'betting';
+  const riding = stake && phase !== 'betting';
   app.choosing = true;
   try {
     const res = await call('table:sit', { table: null });
     if (!res.ok) return;
     setView('floor', { from });
     if (open) toast('Your bets came back to you.', 'good');
+    else if (riding && from === 'blackjack') toast('Your hand stands and stays in play — anything it wins goes to your chips.');
     else if (riding) toast('Your bets stay in play — anything they win goes to your chips.');
   } finally {
     app.choosing = false;
@@ -1290,7 +1331,7 @@ $('#floorBtn').addEventListener('click', backToFloor);
 
 // ?debug exposes the app to the console (and to automated checks).
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__casino = { app, table, call, get floor() { return floor; }, get bac() { return bacView; } };
+  window.__casino = { app, table, call, get floor() { return floor; }, get bac() { return bacView; }, get bj() { return bjView; } };
 }
 
 initLanding();
