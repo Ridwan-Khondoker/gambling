@@ -261,12 +261,33 @@ export class Lobby3D {
     }
   }
 
-  /** A drum-shaded lamp hanging over (x, z), and the spotlight and beam it throws on a table. */
+  /** A drum-shaded lamp hanging over (x, z), switched on: lit glass shades, and the spotlight and beams it throws on a table. */
   lamp({ x, z, y = 2.45, r = 0.34, reach = 1.4, intensity = 5.2, bars = null }) {
     const { scene } = this;
     const g = new THREE.Group();
-    const shadeMat = new THREE.MeshPhysicalMaterial({ color: 0x0f2c22, metalness: 0.4, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2 });
+    // green glass lit from inside: it glows, brightest toward the open bottom
+    this.shadeGlowTex ??= (() => {
+      const c = document.createElement('canvas');
+      c.width = 4;
+      c.height = 64;
+      const x2 = c.getContext('2d');
+      const grad = x2.createLinearGradient(0, 0, 0, 64);
+      grad.addColorStop(0, '#2a2a2a');
+      grad.addColorStop(0.55, '#7a7a7a');
+      grad.addColorStop(1, '#ffffff');
+      x2.fillStyle = grad;
+      x2.fillRect(0, 0, 4, 64);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const shadeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f2c22, metalness: 0.2, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15,
+      emissive: 0x3dbb7c, emissiveMap: this.shadeGlowTex, emissiveIntensity: 0.62,
+    });
+    const capMat = new THREE.MeshPhysicalMaterial({ color: 0x0c241b, metalness: 0.4, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8, side: THREE.BackSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe2a6, toneMapped: false });
     const heads = bars ?? [[0, 0]];
     for (const [dx, dz] of heads) {
       const shade = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r, 0.24, 48, 1, true), shadeMat);
@@ -275,15 +296,19 @@ export class Lobby3D {
       inner.position.set(dx, 0, dz);
       const lens = new THREE.Mesh(flat(new THREE.CircleGeometry(r * 0.97, 48)).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xfff3dc }));
       lens.position.set(dx, -0.1, dz);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.02, 48), shadeMat);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.02, 48), capMat);
       cap.position.set(dx, 0.12, dz);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 8, 64), this.kit.gold);
       rim.rotation.x = Math.PI / 2;
       rim.position.set(dx, -0.12, dz);
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffb860, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-      halo.scale.set(r * 4.6, r * 2.6, 1);
-      halo.position.set(dx, -0.16, dz);
-      g.add(shade, inner, lens, cap, rim, halo);
+      // the bulb's light spilling round the open edge
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.985, 0.006, 8, 64), ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(dx, -0.128, dz);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffc070, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.scale.set(r * 5.4, r * 3, 1);
+      halo.position.set(dx, -0.24, dz);
+      g.add(shade, inner, lens, cap, rim, ring, halo);
       if (!bars) {
         const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, CEIL - y, 8), this.kit.brass);
         rod.position.set(dx, (CEIL - y) / 2 + 0.12, dz);
@@ -318,16 +343,18 @@ export class Lobby3D {
     spot.shadow.normalBias = 0.012;
     scene.add(spot, spot.target);
 
-    const beamGeo = new THREE.CylinderGeometry(r * 0.95, reach * 0.95, drop - 0.12, 48, 1, true);
-    if (bars) beamGeo.scale((reach * 1.7) / reach, 1, 0.7);
-    const beam = new THREE.Mesh(
-      beamGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffd9a0, alphaMap: this.beamTex, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    beam.position.set(x, TABLE_H + (drop - 0.12) / 2, z);
-    beam.renderOrder = 2;
-    scene.add(beam);
-    return { spot, beam, base: intensity };
+    // a soft cone of light under every shade
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, alphaMap: this.beamTex, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const foot = bars ? Math.min(reach * 0.75, 0.8) : reach * 0.95;
+    const beamGeo = new THREE.CylinderGeometry(r * 0.95, foot, drop - 0.12, 48, 1, true);
+    if (bars) beamGeo.scale(1, 1, 0.75);
+    for (const [dx, dz] of heads) {
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(x + dx, TABLE_H + (drop - 0.12) / 2, z + dz);
+      beam.renderOrder = 2;
+      scene.add(beam);
+    }
+    return { spot, beamMat, beamK: bars ? 0.8 : 1, base: intensity };
   }
 
   /** Register a table (or the slot bank) so it can be pointed at and flown to. */
@@ -951,7 +978,7 @@ export class Lobby3D {
       if (e.trimMat) e.trimMat.emissiveIntensity = e.h * 0.7;
       if (e.lamp) {
         e.lamp.spot.intensity = e.lamp.base * (1 + 0.38 * e.h - 0.35 * e.d);
-        e.lamp.beam.material.opacity = (0.045 + 0.05 * e.h - 0.02 * e.d) * (1 - (this.closeness ?? 0));
+        e.lamp.beamMat.opacity = (0.055 + 0.05 * e.h - 0.02 * e.d) * e.lamp.beamK * (1 - (this.closeness ?? 0));
       }
       if (e.pool) {
         e.pool.material.opacity = 0.5 + 0.4 * e.h - 0.25 * e.d;
