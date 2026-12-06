@@ -5,7 +5,7 @@ body[data-view="baccarat"] #floorStage, body[data-view="baccarat"] #stage { disp
 .table-area.enter { animation: stageIn .55s ease both; }
 @keyframes stageIn { from { opacity: 0; } }
 
-/* top bar: the way back to the floor at a table; your chips on the floor */
+/* top bar: the way back to the floor at a table; your one bankroll, on every screen */
 .floor-btn {
   display: none; align-items: center; gap: 6px; padding: 7px 14px 7px 9px; border-radius: 999px; white-space: nowrap;
   border: 1px solid var(--line-strong); background: rgba(216,180,90,.1); color: var(--gold-2); font-weight: 600; font-size: 13.5px;
@@ -13,15 +13,24 @@ body[data-view="baccarat"] #floorStage, body[data-view="baccarat"] #stage { disp
 }
 .floor-btn:hover { background: rgba(216,180,90,.2); border-color: var(--gold); }
 body:not([data-view="floor"]) .floor-btn { display: inline-flex; }
-body:not([data-view="floor"]) .wallet { display: none; }
-body[data-view="floor"] .wallet { margin-left: auto; }
-body[data-view="floor"] .top-actions { margin-left: 0; }
+.wallet { margin-left: auto; }
+.top-actions { margin-left: 0; }
+@media (max-width: 1100px) {
+  body:not([data-view="floor"]) .brand-small { display: none; }
+}
+.code-copy { white-space: nowrap; }
+@media (max-width: 900px) {
+  .code-copy { display: none; } /* the pill still copies the invite */
+  .code-pill { padding-right: 14px; }
+}
 @media (max-width: 760px) {
   .floor-btn span { display: none; }
   .floor-btn { padding: 7px 9px; }
-  body:not([data-view="floor"]) .brand-small { display: none; }
   .wallet { padding: 4px 10px 4px 5px; }
   .wallet b { font-size: 16px; }
+  /* phones: at a table the balance is in the table's own box, and the bar has no room for both */
+  body:not([data-view="floor"]) .wallet { display: none; }
+  body:not([data-view="floor"]) .top-actions { margin-left: auto; }
 }
 
 /* The rules dialog shows the game you are playing (both on the floor). */

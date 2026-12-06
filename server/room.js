@@ -16,7 +16,7 @@ const PLAYER_COLORS = [
 
 export const DEFAULT_SETTINGS = {
   betTime: 25, // seconds in every betting window; the wheel spins automatically at zero
-  startingChips: 1000,
+  startingChips: 10_000, // one bankroll per player, shared by every table in the room
   minBet: 1,
   maxBet: 0, // per spot, per player; 0 = no limit
   laPartage: false, // even-money bets lose only half on zero
@@ -78,7 +78,7 @@ export class Room {
     this.onEvent = opts.onEvent ?? (() => {});
     this.pickNumber = opts.random ?? (() => crypto.randomInt(0, 37));
     this.timings = { ...TIMINGS, ...(opts.timings ?? {}) };
-    this.settings = { ...DEFAULT_SETTINGS };
+    this.settings = { ...DEFAULT_SETTINGS, ...(opts.settings ?? {}) };
     this.createdAt = Date.now();
     this.lastActivity = Date.now();
 

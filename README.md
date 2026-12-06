@@ -4,7 +4,8 @@ A private casino for you and your friends: a 3D casino floor with a roulette tab
 
 ## What's in it
 
-- **Rooms.** Open a room and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per room. Everyone in the room shares the same chips, chat and log, whichever table they are at.
+- **Rooms.** Open a room and you get a 5-letter code and an invite link (`/?table=CODE`). Up to 12 players per room, sharing one chat and one log.
+- **One bankroll for every game.** Each player starts with 10,000 chips, and that one balance is good at every table: win at baccarat, bet it at roulette. It shows in the top bar on every screen, in each table's balance box and in the players list, and they all move together. There is nothing to convert.
 - **The casino floor.** After you join, you land on the floor: a lamp-lit room with the tables, a bar and a row of slot machines. Point at a table (or tap it on a phone) and it lights up with a plate showing who is playing, the countdown and the last results. Click again to sit down and the camera flies you into your seat. The **Casino floor** button in the top bar takes you back. Roulette and baccarat are open; blackjack is marked *Opening soon* and the slots *Coming soon*.
 - **One table at a time.** Each table runs its own rounds. You sit at one table at a time, and leaving a table during betting hands back any bets you have not played yet. Others' avatars show where they are sitting, on the floor and at the table.
 - **The host runs the bank.** Give, take or set any player's chips. Approve chip requests, hand off the host role, remove players, lock the room, or reset everyone.
@@ -38,7 +39,7 @@ A private casino for you and your friends: a 3D casino floor with a roulette tab
 
 - **Room rules the host can change:**
   - betting window length (10–60 seconds; both tables)
-  - starting chips
+  - starting chips (10,000 by default)
   - min and max bet per spot
   - *La Partage* for roulette (even-money bets get half back when zero hits)
 - **Live room.** You see other players' chips appear in their colour. There's chat with quick reactions, a log of every round at both tables, and the players list shows who is at which table.

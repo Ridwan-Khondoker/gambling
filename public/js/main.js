@@ -42,7 +42,7 @@ const app = {
   state: null,
   players: new Map(),
   clockOffset: 0,
-  chip: Number(localStorage.getItem('roulette:chip')) || 5,
+  chip: Number(localStorage.getItem('roulette:chip')) || 25,
   lastSpinKey: null,
   shownResultRound: null,
   resultChipsKey: null,
@@ -1000,7 +1000,7 @@ function clearUnread() {
 
 // ------------------------------------------------------------------ host: player dialog
 const pd = $('#playerDialog');
-$('#pdQuick').innerHTML = [100, 500, 1000, 5000]
+$('#pdQuick').innerHTML = [1000, 5000, 10000, 25000]
   .map((v) => `<button type="button" class="btn btn-ghost" data-give="${v}">+${formatChips(v)}</button>`)
   .join('');
 
@@ -1112,7 +1112,7 @@ $('#resetAllBtn').addEventListener('click', async () => {
 
 // ------------------------------------------------------------------ ask for chips
 const ad = $('#askDialog');
-$('#askQuick').innerHTML = [500, 1000, 2500, 5000]
+$('#askQuick').innerHTML = [1000, 5000, 10000, 25000]
   .map((v) => `<button type="button" class="btn btn-ghost" data-ask="${v}">${formatChips(v)}</button>`)
   .join('');
 $('#askChipsBtn').addEventListener('click', () => {

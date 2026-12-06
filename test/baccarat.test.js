@@ -16,8 +16,9 @@ const dealer = (...names) => {
 };
 
 const BAC_FAST = { betMs: 30, dealMs: 8, revealMs: 8, drawMs: 8, flipMs: 8, settleMs: 8, resultsMs: 10, payoutMs: 10 };
-const bacRoom = (stack) =>
+const bacRoom = (stack, settings = { startingChips: 1000 }) =>
   new Room('BACC1', {
+    settings,
     timings: { spinMs: 5, resultsMs: 5, payoutMs: 5, hostGraceMs: 50 },
     baccarat: { timings: BAC_FAST, cards: stack && cards(...stack) },
   });
@@ -195,6 +196,23 @@ test('a natural tie: Player and Banker bets push, the Tie pays 8 to 1', async ()
   assert.equal(room.baccarat.lastHand.winner, 'tie');
   assert.equal(room.baccarat.lastHand.natural, true);
   assert.equal(a.chips, 965 + 10 + 20 + 45);
+  room.destroy();
+});
+
+test('one bankroll: everyone starts on 10,000, and chips won at baccarat can be bet at roulette', async () => {
+  // Banker 8 beats Player 2 (the same shoe as the coup above)
+  const room = bacRoom(['2h', 'Ks', '3d', '6c', '7s', '2c'], {});
+  const a = room.addPlayer('A');
+  room.connect(a.id);
+  assert.equal(a.chips, 10_000, 'the default starting bankroll');
+  room.sit(a.id, 'baccarat');
+  room.baccarat.placeBet(a.id, 'banker', 1000);
+  await until(() => room.baccarat.phase === 'payout');
+  assert.equal(a.chips, 10_950);
+  assert.equal(room.snapshot().players.find((x) => x.id === a.id).chips, 10_950, 'every screen reads the same balance');
+  room.sit(a.id, 'roulette');
+  room.placeBet(a.id, 'red', 10_950);
+  assert.equal(a.chips, 0, 'the whole bankroll, winnings included, is good at the wheel');
   room.destroy();
 });
 

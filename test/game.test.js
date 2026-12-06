@@ -4,7 +4,7 @@ import { BETS, betReturn, colorOf, WHEEL_ORDER, numAt } from '../public/js/bets.
 import { Room } from '../server/room.js';
 
 const fastRoom = (number = 17, extra = {}) =>
-  new Room('TEST1', { random: () => number, timings: { spinMs: 5, resultsMs: 5, payoutMs: 5, hostGraceMs: 50 }, ...extra });
+  new Room('TEST1', { settings: { startingChips: 1000 }, random: () => number, timings: { spinMs: 5, resultsMs: 5, payoutMs: 5, hostGraceMs: 50 }, ...extra });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,7 +66,7 @@ test('payouts', () => {
 });
 
 test('rounds run on their own: betting window, auto spin, settlement, next window', async () => {
-  const room = new Room('T2', { random: () => 17, timings: { betMs: 60, spinMs: 20, resultsMs: 30, payoutMs: 30 } });
+  const room = new Room('T2', { settings: { startingChips: 1000 }, random: () => 17, timings: { betMs: 60, spinMs: 20, resultsMs: 30, payoutMs: 30 } });
   const host = room.addPlayer('Host');
   const sam = room.addPlayer('Sam');
   assert.equal(room.hostId, host.id);
@@ -113,7 +113,7 @@ test('rounds run on their own: betting window, auto spin, settlement, next windo
 });
 
 test('empty rounds still spin, and the loop pauses when everyone leaves', async () => {
-  const room = new Room('T3', { random: () => 5, timings: { betMs: 20, spinMs: 10, resultsMs: 10, payoutMs: 10 } });
+  const room = new Room('T3', { settings: { startingChips: 1000 }, random: () => 5, timings: { betMs: 20, spinMs: 10, resultsMs: 10, payoutMs: 10 } });
   const a = room.addPlayer('A');
   room.connect(a.id);
   await wait(35);
